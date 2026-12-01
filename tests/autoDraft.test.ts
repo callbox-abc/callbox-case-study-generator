@@ -168,6 +168,16 @@ describe("featured image data (every number from the sheet)", () => {
     expect(html).not.toMatch(/kestrel/i);
   });
 
+  it("the trend line stops at the last full quarter, never dropping into the running one", () => {
+    // The fixture's last quarter (Q2 2026) is still running.
+    const full = r();
+    full.progression.quarters[3] = { ...full.progression.quarters[3], isPartial: false };
+    const pointCount = (h: string) => /<polyline points="([^"]+)"/.exec(h)![1].split(" ").length;
+    const assets = { archivo: "", mono: "", logo: "<svg></svg>" };
+    expect(pointCount(buildImageHtml(imageData(r(), "T", ""), assets))).toBe(3);
+    expect(pointCount(buildImageHtml(imageData(full, "T", ""), assets))).toBe(4);
+  });
+
   it("escapes text so a title can't break the page", () => {
     expect(titleHtml("A <b> & Co Books 5 Meetings", "")).toBe("A &lt;b&gt; &amp; Co Books 5\u00a0Meetings");
   });

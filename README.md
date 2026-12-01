@@ -146,7 +146,7 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
      doesn't have, the headline's verb and client-type noun kept. Otherwise the full headline is used.
    - Right: the skill's results ("dashboard") layout from the campaign's own numbers: a glass chart card
      with one bar per quarter (up to 6; the peak full quarter in gold, the running quarter dashed and
-     labelled as its quarter), a trend line, a gold badge with the appointment total, and an outline
+     labelled as its quarter), a trend line through the full quarters only (it never drops into the running one), a gold badge with the appointment total, and an outline
      badge with the top channel and its appointments (or the market and length with one channel). The
      chart card has no blur effects: on Vercel's software-rendered Chrome they came out as bands. No AI art: every number is
      from CallboxOne, and every week looks like the same set.

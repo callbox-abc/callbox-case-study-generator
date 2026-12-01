@@ -199,7 +199,10 @@ function chartSvg(bars: ImageData["bars"], cw: number, ch: number): string {
     })
     .join("");
   const grid = [170, 230, 290].map((y) => `<line x1="40" x2="${cw - 40}" y1="${y}" y2="${y}" stroke="${PAPER}" stroke-opacity=".07" stroke-dasharray="3 6"/>`).join("");
-  const peak = tops[bars.findIndex((b) => b.gold)] ?? tops[tops.length - 1];
+  // The trend line stops at the last full quarter: a quarter still running has fewer appointments
+  // so far, and a line dropping into it reads as performance falling off. Its dashed bar shows it.
+  const line = tops.filter((_, i) => !bars[i].partial);
+  const peak = tops[bars.findIndex((b) => b.gold)] ?? line[line.length - 1];
   return `<svg viewBox="0 0 ${cw} ${ch}" width="${cw}" height="${ch}" style="position:absolute; inset:0;">
       <defs>
         <linearGradient id="barGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE27A"/><stop offset=".4" stop-color="${YELLOW}"/><stop offset="1" stop-color="${YELLOW}" stop-opacity=".25"/></linearGradient>
@@ -207,8 +210,8 @@ function chartSvg(bars: ImageData["bars"], cw: number, ch: number): string {
       ${grid}
       <line x1="40" x2="${cw - 40}" y1="${base}" y2="${base}" stroke="${PAPER}" stroke-opacity=".25"/>
       ${shapes}
-      ${n > 1 ? (() => {
-        const pts = tops.map(([x, y]) => `${x.toFixed(0)},${y.toFixed(0)}`).join(" ");
+      ${line.length > 1 ? (() => {
+        const pts = line.map(([x, y]) => `${x.toFixed(0)},${y.toFixed(0)}`).join(" ");
         // A wide faint stroke under the line stands in for a blur glow.
         return `<polyline points="${pts}" fill="none" stroke="${YELLOW}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".12"/><polyline points="${pts}" fill="none" stroke="${YELLOW}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".95"/>`;
       })() : ""}
