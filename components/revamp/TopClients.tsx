@@ -116,7 +116,7 @@ const PHASE_LABEL: Record<AutoDraftView["phase"], string> = {
   done: "Done",
 };
 const PHASES: AutoDraftView["phase"][] = ["sheet", "image", "cms", "pdf", "done"];
-type DraftAction = "start" | "retry" | "image";
+type DraftAction = "start" | "retry" | "image" | "rerun";
 const linkStyle: React.CSSProperties = { color: YELLOW, fontWeight: 700 };
 const smallBtn: React.CSSProperties = {
   padding: "7px 12px",
@@ -132,7 +132,19 @@ const smallBtn: React.CSSProperties = {
 
 // The Monday auto-draft of the pick (lib/autoDraft.ts): progress, the WordPress draft with its
 // featured image and PDF, and the fields left for the team.
-function AutoDraftStatus({ d, busy, onRun, startError }: { d: AutoDraftView | null; busy: boolean; onRun: (action: DraftAction) => void; startError: string }) {
+function AutoDraftStatus({
+  d,
+  busy,
+  busyAction,
+  onRun,
+  startError,
+}: {
+  d: AutoDraftView | null;
+  busy: boolean;
+  busyAction: DraftAction | null;
+  onRun: (action: DraftAction) => void;
+  startError: string;
+}) {
   const box: React.CSSProperties = { display: "grid", gap: 6, padding: "10px 12px", borderRadius: 8, background: "rgba(0,0,0,0.25)", fontSize: 12.5 };
   if (!d) {
     return (
@@ -172,6 +184,10 @@ function AutoDraftStatus({ d, busy, onRun, startError }: { d: AutoDraftView | nu
       </div>
     );
   }
+  // Missing SEO or PDF: say what the run fixes. Otherwise it refreshes the draft (or recreates a
+  // draft deleted in wp-admin).
+  const missing = !d.pdf || d.leftEmpty.some((f) => /^(SEO title|Meta description|Focus keyword)$/.test(f));
+  const rerunLabel = missing ? "Fill SEO and PDF" : "Run again";
   return (
     <div style={box}>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "baseline" }}>
@@ -202,10 +218,18 @@ function AutoDraftStatus({ d, busy, onRun, startError }: { d: AutoDraftView | nu
         </div>
       )}
       {d.notes.length > 0 && <div style={muted}>{d.notes.join(" ")}</div>}
-      {startError && <div style={{ color: "#fca5a5" }}>Remake image failed: {startError}</div>}
-      <div style={{ display: "flex" }}>
+      {startError && <div style={{ color: "#fca5a5" }}>{busyAction === "rerun" ? rerunLabel : "Remake image"} failed: {startError}</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button
+          style={smallBtn}
+          disabled={busy}
+          onClick={() => onRun("rerun")}
+          title="Runs the draft again, keeping its image: fills empty SEO fields, updates the WordPress draft (or creates a new one if it was deleted) and makes a new PDF"
+        >
+          {busy && busyAction === "rerun" ? "Running…" : rerunLabel}
+        </button>
         <button style={smallBtn} disabled={busy} onClick={() => onRun("image")} title="A new featured image on the same WordPress draft; the old one is deleted from the Media Library">
-          {busy ? "Making a new image…" : "Remake image"}
+          {busy && busyAction === "image" ? "Making a new image…" : "Remake image"}
         </button>
       </div>
     </div>
@@ -221,6 +245,7 @@ function CaseStudyOfTheWeek({
   disabled,
   autoDraft,
   draftBusy,
+  draftAction,
   onRunDraft,
   startError,
 }: {
@@ -230,6 +255,7 @@ function CaseStudyOfTheWeek({
   disabled?: boolean;
   autoDraft: AutoDraftView | null;
   draftBusy: boolean;
+  draftAction: DraftAction | null;
   onRunDraft: (action: DraftAction) => void;
   startError: string;
 }) {
@@ -309,7 +335,7 @@ function CaseStudyOfTheWeek({
         </button>
       </div>
 
-      <AutoDraftStatus d={autoDraft} busy={draftBusy} onRun={onRunDraft} startError={startError} />
+      <AutoDraftStatus d={autoDraft} busy={draftBusy} busyAction={draftAction} onRun={onRunDraft} startError={startError} />
     </section>
   );
 }
@@ -327,6 +353,7 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
   const [data, setData] = useState<{ snapshot: TopClientsSnapshot | null; job: JobStatus | null; autoDraft?: AutoDraftView | null } | null>(null);
   const [error, setError] = useState("");
   const [draftBusy, setDraftBusy] = useState(false);
+  const [draftAction, setDraftAction] = useState<DraftAction | null>(null);
   const [startError, setStartError] = useState("");
   const [reload, setReload] = useState(0);
 
@@ -335,6 +362,7 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
   // draft keeps its progress and Retry or the Monday resume continues it.
   const runDraft = async (action: DraftAction) => {
     setDraftBusy(true);
+    setDraftAction(action);
     setStartError("");
     try {
       let next: DraftAction | "step" = action;
@@ -413,6 +441,7 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
           disabled={disabled}
           autoDraft={data?.autoDraft && data.autoDraft.clientAccountId === star.campaign.clientAccountId ? data.autoDraft : null}
           draftBusy={draftBusy}
+          draftAction={draftAction}
           onRunDraft={runDraft}
           startError={startError}
         />

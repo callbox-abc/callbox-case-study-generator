@@ -25,11 +25,12 @@ import { sheetFromStored } from "@/lib/sheetFromImport";
 import { createServiceClient } from "@/lib/supabase/server";
 import { readSnapshot, type TopClient } from "@/lib/topClients";
 import { findUnbackedNumbers, removeFindings } from "@/lib/truthCheck";
-import { deleteMedia, saveDraftPage, setFeaturedImage, uploadMedia, wpConfig } from "@/lib/wordpress";
+import { deleteMedia, mediaExists, saveDraftPage, setFeaturedImage, uploadMedia, wpConfig } from "@/lib/wordpress";
 
 const TABLE = "app_cache";
 const stateKey = (cycle: string) => `case-study-of-the-week:draft:${cycle}`;
 const MAX_TRIES = 2; // per phase
+const SEO_LABELS = ["SEO title", "Meta description", "Focus keyword"]; // as lib/narrative.ts names them
 const LEASE_MS = 320_000; // longer than one function run (300s)
 
 type State = {
@@ -136,6 +137,16 @@ export async function retryAutoDraft(cycle: string): Promise<boolean> {
   return true;
 }
 
+// "Fill SEO and PDF" on a finished draft that is missing either: runs the steps again on the same
+// WordPress draft, keeping its image. The saved sheet's empty fields are filled (on a reviewed
+// sheet, only SEO), the page is updated from the sheet, and a new PDF replaces any earlier one.
+export async function rerunAutoDraft(cycle: string): Promise<boolean> {
+  const row = await load(cycle);
+  if (!row || row.status !== "done") return false;
+  await save(cycle, { ...row.state, phase: "sheet", tries: 0, error: null, notes: [], leaseUntil: 0 }, "running");
+  return true;
+}
+
 // "Remake image" on a finished draft: a new featured image from the saved sheet, set on the same
 // WordPress draft (only the image changes there), and the old image removed from the Media Library.
 export async function remakeImage(cycle: string): Promise<void> {
@@ -170,13 +181,35 @@ async function phaseSheet(st: State, cycle: string) {
   if (!pick.stored?.callboxone) throw new Error(`No CallboxOne numbers for ${pick.campaign.campaignName} in this week's snapshot.`);
   // A sheet already saved for this client (the team's, or this draft's own from an attempt that ran
   // out of time) is built on, never replaced: the AI only fills its empty fields, as in the editor.
-  // A reviewed sheet is used exactly as it is.
+  // A reviewed sheet keeps every reviewed field as it is; the AI only fills its empty SEO fields
+  // (a sheet reviewed before SEO existed has none), which then need a review.
   const saved = (await getRecent(st.key))?.sheet ?? null;
   if (saved?.reviewed) {
-    st.sheet = normalizeRevamp(saved.data);
-    st.drafted = [];
-    st.leftEmpty = leftEmpty(st.sheet);
-    st.notes.push(`Used the reviewed sheet saved ${saved.savedAt.slice(0, 10)} as it is (no AI changes).`);
+    let sheet = normalizeRevamp(saved.data);
+    let seoDrafted: string[] = [];
+    if (!sheet.seo.title || !sheet.seo.metaDescription || !sheet.seo.focusKeyword) {
+      const res = await draftNarrative(sheet);
+      seoDrafted = res.drafted.filter((l) => SEO_LABELS.includes(l));
+      sheet = { ...sheet, seo: res.next.seo };
+    }
+    st.sheet = sheet;
+    st.drafted = seoDrafted;
+    st.leftEmpty = leftEmpty(sheet);
+    st.notes.push(
+      `Used the reviewed sheet saved ${saved.savedAt.slice(0, 10)} as it is` +
+        (seoDrafted.length ? `; the AI only filled its empty SEO fields (${seoDrafted.join(", ")}): review them.` : " (no AI changes).")
+    );
+    if (seoDrafted.length) {
+      await saveSheet({
+        key: st.key,
+        sheet,
+        reviewed: false, // new AI text needs a review, as in the editor
+        aiDrafted: seoDrafted,
+        campaign: pick.campaign,
+        client: pick.company,
+        stored: pick.stored,
+      });
+    }
     st.phase = "image";
     return;
   }
@@ -209,6 +242,13 @@ async function phaseSheet(st: State, cycle: string) {
 
 async function phaseImage(st: State) {
   const sheet = normalizeRevamp(st.sheet);
+  // A run again keeps the image it already has (Remake image replaces it), unless someone deleted
+  // it from the Media Library: then a new one is made.
+  if (st.image && (await mediaExists(st.image.id))) {
+    st.phase = "cms";
+    return;
+  }
+  st.image = null;
   try {
     const img = await makeFeaturedImage(sheet);
     const name = `${pdfFileName(sheet)}-featured.webp`;
@@ -225,6 +265,7 @@ async function phaseCms(st: State) {
   const page = await saveDraftPage(sheet, { pageId: st.cmsDraft?.id ?? null, featuredMedia: st.image?.id ?? null });
   st.cmsDraft = { id: page.id, editLink: page.editLink };
   await attachDraft(st.key, page.id, page.editLink);
+  if (page.replacedPageId) st.notes.push(`WordPress draft #${page.replacedPageId} had been deleted, so a new draft (#${page.id}) was created.`);
   if (page.missingSeoKeys.length) st.notes.push("WordPress did not store the SEO fields: install the REST meta snippet on the CMS (see the README).");
   if (page.missingAcfKeys.length) st.notes.push(`WordPress did not store these ACF fields: ${page.missingAcfKeys.join(", ")}.`);
   st.phase = "pdf";
@@ -234,7 +275,10 @@ async function phasePdf(st: State, origin: string) {
   const sheet = normalizeRevamp(st.sheet);
   try {
     const bytes = await renderSheetPdf(origin, st.key);
+    const old = st.pdf;
     st.pdf = await uploadMedia(bytes, `${pdfFileName(sheet)}.pdf`, "application/pdf", { title: sheet.headline, postId: st.cmsDraft?.id ?? null });
+    // A run again replaces this app's earlier PDF.
+    if (old && old.id !== st.pdf.id) await deleteMedia(old.id).catch(() => false);
     const page = await saveDraftPage(sheet, { pageId: st.cmsDraft?.id ?? null, pdf: st.pdf });
     const f = page.pdfField;
     if (f && !f.stored) {

@@ -75,6 +75,9 @@ export type DraftPageResult = {
   missingSeoKeys: string[];
   // Only when a PDF was sent: whether the General asset field took it, and how.
   pdfField?: { field: string; stored: boolean; as: "url" | "attachment" | null; assetLikeKeys: string[] };
+  // The draft that was asked for had been deleted in wp-admin (gone or in the Trash): this is its id,
+  // and `id` is the new draft created instead.
+  replacedPageId: number | null;
   // "set": placed under the hub page now; "kept": the draft already had a parent; "notFound":
   // no hub page was found, so the draft has no parent.
   parent: { status: "set"; id: number; title: string } | { status: "kept"; id: number } | { status: "notFound" };
@@ -101,18 +104,30 @@ export async function saveDraftPage(
   const wp = requireWp();
   if (!revamp.headline) throw new WpError("A headline is required before sending to the CMS.", 400);
   const headers = { "Content-Type": "application/json", Authorization: wp.auth };
-  const pageId = opts.pageId && opts.pageId > 0 ? opts.pageId : null;
+  let pageId = opts.pageId && opts.pageId > 0 ? opts.pageId : null;
+  let replacedPageId: number | null = null;
 
-  // Only ever touch a page that is still a draft.
+  // Only ever touch a page that is still a draft. A draft someone deleted in wp-admin (gone, or in
+  // the Trash) is not brought back: a new draft is created instead and the caller gets its id.
   let existingParent = 0;
   let existingAcf: Record<string, unknown> = {};
   if (pageId) {
     const check = await fetch(`${wp.base}/wp-json/wp/v2/pages/${pageId}?context=edit&_fields=id,status,parent,acf`, { headers });
-    if (!check.ok) throw new WpError(`Could not load page ${pageId} (HTTP ${check.status}).`);
-    const existing = await check.json();
-    if (existing.status !== "draft") throw new WpError(`Page ${pageId} is "${existing.status}", not a draft. Edit it in wp-admin instead.`, 409);
-    existingParent = Number(existing.parent) || 0;
-    if (existing.acf && typeof existing.acf === "object" && !Array.isArray(existing.acf)) existingAcf = existing.acf;
+    if (check.status === 404 || check.status === 410) {
+      replacedPageId = pageId;
+      pageId = null;
+    } else {
+      if (!check.ok) throw new WpError(`Could not load page ${pageId} (HTTP ${check.status}).`);
+      const existing = await check.json();
+      if (existing.status === "trash") {
+        replacedPageId = pageId;
+        pageId = null;
+      } else {
+        if (existing.status !== "draft") throw new WpError(`Page ${pageId} is "${existing.status}", not a draft. Edit it in wp-admin instead.`, 409);
+        existingParent = Number(existing.parent) || 0;
+        if (existing.acf && typeof existing.acf === "object" && !Array.isArray(existing.acf)) existingAcf = existing.acf;
+      }
+    }
   }
 
   const acf: Record<string, unknown> = toAcfPayload(revamp);
@@ -162,6 +177,7 @@ export async function saveDraftPage(
     status: json.status,
     template: json.template,
     editLink: `${wp.base}/wp-admin/post.php?post=${json.id}&action=edit`,
+    replacedPageId,
     missingAcfKeys: Object.keys(acf).filter((k) => !storedAcf.includes(k)),
     missingSeoKeys: seoRejected ? Object.keys(meta) : Object.keys(meta).filter((k) => storedMeta[k] !== meta[k]),
     ...(opts.pdf
@@ -189,14 +205,26 @@ export async function setFeaturedImage(pageId: number, mediaId: number): Promise
   const wp = requireWp();
   const headers = { "Content-Type": "application/json", Authorization: wp.auth };
   const check = await fetch(`${wp.base}/wp-json/wp/v2/pages/${pageId}?context=edit&_fields=id,status`, { headers });
+  const deleted = new WpError(`WordPress draft #${pageId} was deleted. Use "Run again" (or "Fill SEO and PDF") on the card to create a new draft.`, 410);
+  if (check.status === 404 || check.status === 410) throw deleted;
   if (!check.ok) throw new WpError(`Could not load page ${pageId} (HTTP ${check.status}).`);
   const existing = await check.json();
+  if (existing.status === "trash") throw deleted;
   if (existing.status !== "draft") throw new WpError(`Page ${pageId} is "${existing.status}", not a draft. Change the image in wp-admin instead.`, 409);
   const res = await fetch(`${wp.base}/wp-json/wp/v2/pages/${pageId}`, { method: "POST", headers, body: JSON.stringify({ featured_media: mediaId }) });
   if (!res.ok) {
     const json: any = await res.json().catch(() => ({}));
     throw new WpError(json?.message || `WordPress returned HTTP ${res.status}.`, 502, json?.code);
   }
+}
+
+// Whether a Media Library file still exists (someone may have deleted it in wp-admin).
+export async function mediaExists(id: number): Promise<boolean> {
+  const wp = requireWp();
+  const res = await fetch(`${wp.base}/wp-json/wp/v2/media/${id}?context=edit&_fields=id`, { headers: { Authorization: wp.auth } });
+  if (res.status === 404 || res.status === 410) return false;
+  if (!res.ok) throw new WpError(`Could not check media ${id} (HTTP ${res.status}).`);
+  return true;
 }
 
 // Deletes a Media Library file for good (used for an image this app uploaded and then replaced).
