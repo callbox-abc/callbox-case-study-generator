@@ -7,7 +7,7 @@ import { buildImageHtml, chartLabel, imageData, pickHighlight, titleHtml, titleI
 import { mergeNarrative, pendingFields } from "@/lib/narrative";
 import { cleanSlug, normalizeRevamp, pageSlug, toYoastMeta } from "@/lib/revamp";
 import { sheetFromStored } from "@/lib/sheetFromImport";
-import { deleteMedia, pageDeleted, pdfFieldValue, saveDraftPage, setFeaturedImage, uploadMedia } from "@/lib/wordpress";
+import { deleteMedia, pageDeleted, pdfFieldValue, publicAssetUrl, saveDraftPage, setFeaturedImage, uploadMedia } from "@/lib/wordpress";
 import { sheet } from "./fixtures";
 
 const kestrel = () => sheet({ clientName: "Kestrel Dynamics" });
@@ -254,6 +254,22 @@ describe("toYoastMeta", () => {
   });
 });
 
+describe("publicAssetUrl", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("swaps the CMS host for www, keeping the path", () => {
+    vi.stubEnv("MAINSITE_URL", "https://cms.callboxinc.com/");
+    expect(publicAssetUrl("https://cms.callboxinc.com/wp-content/uploads/2026/12/CS_X.pdf")).toBe(
+      "https://www.callboxinc.com/wp-content/uploads/2026/12/CS_X.pdf"
+    );
+  });
+  it("follows PUBLIC_SITE_URL and leaves other hosts alone", () => {
+    vi.stubEnv("MAINSITE_URL", "https://cms.callboxinc.com");
+    vi.stubEnv("PUBLIC_SITE_URL", "https://site.example/");
+    expect(publicAssetUrl("https://cms.callboxinc.com/u/a.pdf")).toBe("https://site.example/u/a.pdf");
+    expect(publicAssetUrl("https://other.example/u/a.pdf")).toBe("https://other.example/u/a.pdf");
+  });
+});
+
 describe("pdfFieldValue (General asset field)", () => {
   const pdf = { id: 42, url: "https://cms.example/wp-content/uploads/CS_X.pdf" };
   it("a text or URL field gets the URL", () => expect(pdfFieldValue("", pdf)).toEqual({ as: "url", value: pdf.url }));
@@ -333,7 +349,8 @@ describe("saveDraftPage", () => {
       c.method === "GET" ? { json: { id: 101, status: "draft", parent: 9, acf: { cb_asset: "" } } } : { json: { id: 101, status: "draft", acf: c.body.acf } }
     );
     const res = await saveDraftPage(drafted(), { pageId: 101, pdf: { id: 42, url: "https://cms.example/CS_X.pdf" } });
-    expect(calls.at(-1)!.body.acf.cb_asset).toBe("https://cms.example/CS_X.pdf");
+    // The Asset URL is the public www link, not the CMS host (James, 2026-12-02).
+    expect(calls.at(-1)!.body.acf.cb_asset).toBe("https://www.callboxinc.com/CS_X.pdf");
     expect(res.pdfField).toMatchObject({ field: "cb_asset", stored: true, as: "url" });
   });
 

@@ -26,7 +26,7 @@ import { sheetFromStored } from "@/lib/sheetFromImport";
 import { createServiceClient } from "@/lib/supabase/server";
 import { readSnapshot, type TopClient } from "@/lib/topClients";
 import { findUnbackedNumbers, removeFindings } from "@/lib/truthCheck";
-import { deleteMedia, mediaExists, pageDeleted, saveDraftPage, setFeaturedImage, uploadMedia, wpConfig } from "@/lib/wordpress";
+import { deleteMedia, mediaExists, pageDeleted, publicAssetUrl, saveDraftPage, setFeaturedImage, uploadMedia, wpConfig } from "@/lib/wordpress";
 
 const TABLE = "app_cache";
 const stateKey = (cycle: string) => `case-study-of-the-week:draft:${cycle}`;
@@ -88,7 +88,8 @@ const view = (cycle: string, row: { status: string; state: State; updatedAt: str
   key: row.state.key,
   cmsDraft: row.state.cmsDraft,
   image: row.state.image,
-  pdf: row.state.pdf,
+  // The card links the PDF on www, like the Asset URL field (stored state keeps the upload's URL).
+  pdf: row.state.pdf ? { ...row.state.pdf, url: publicAssetUrl(row.state.pdf.url) } : null,
   leftEmpty: row.state.leftEmpty,
   notes: row.state.notes,
   error: row.state.error,
@@ -316,7 +317,7 @@ async function phasePdf(st: State, origin: string) {
     const f = page.pdfField;
     if (f && !f.stored) {
       st.notes.push(
-        `The PDF is in the Media Library (${st.pdf.url}) but the page's General asset field (${f.field}) didn't take it: ` +
+        `The PDF is in the Media Library (${publicAssetUrl(st.pdf.url)}) but the page's General asset field (${f.field}) didn't take it: ` +
           (f.assetLikeKeys.length
             ? `set WP_PDF_ACF_FIELD to one of ${f.assetLikeKeys.join(", ")}.`
             : "in ACF, open the General field group and turn on Settings > Show in REST API, and make sure its location rules include the revamp template. Or paste the link into Asset URL by hand.")
