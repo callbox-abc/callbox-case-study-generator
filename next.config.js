@@ -11,6 +11,7 @@ const nextConfig = {
   outputFileTracingIncludes: {
     "/api/**": [
       "./public/callbox-logo.svg",
+      "./public/featured-style-reference.png",
       "./node_modules/@fontsource/archivo/files/archivo-latin-{600,800}-normal.woff",
       "./node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff",
     ],

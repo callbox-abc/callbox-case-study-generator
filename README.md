@@ -145,7 +145,11 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
    that doesn't fit in three lines either, the hero number and its label are shown. Right: a Gemini
    **flat 2D vector illustration** (`FEATURED_IMAGE_MODEL`, default `gemini-3-pro-image`) on one
    uniform background, with no text, icons or logos; channels and the client are never named in its
-   prompt (naming LinkedIn drew its logo).
+   prompt (naming LinkedIn drew its logo). For a consistent look, every request also sends the fixed
+   style reference `public/featured-style-reference.png` with the same `STYLE_RULES`: each week's
+   picture is new, in the same style. To change the house style, replace that image. Image files get a
+   unique name per upload (`-featured-<code>.webp`): WordPress reuses a deleted file's name, and the
+   CMS cache kept serving the deleted image at that URL.
 3. **cms**: the WordPress draft page with its ACF fields, Yoast SEO fields and featured image
    (`lib/wordpress.ts`). Never published.
 4. **pdf**: headless Chrome prints `/print?key=...` (the same sheet and print CSS as Download PDF,
