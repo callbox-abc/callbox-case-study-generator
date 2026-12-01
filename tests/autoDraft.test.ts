@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leftEmpty } from "@/lib/caseStudyOfWeek";
-import { fitTitle, illustrationPrompt, imageText, titleIssue } from "@/lib/featuredImage";
+import { buildImageHtml, imageData, pickHighlight, titleHtml, titleIssue } from "@/lib/featuredImage";
 import { mergeNarrative, pendingFields } from "@/lib/narrative";
 import { normalizeRevamp, toYoastMeta } from "@/lib/revamp";
 import { sheetFromStored } from "@/lib/sheetFromImport";
@@ -99,10 +99,12 @@ describe("leftEmpty", () => {
   });
 });
 
-describe("featured image text and prompt", () => {
+describe("featured image data (every number from the sheet)", () => {
   const r = () =>
     normalizeRevamp({
       clientName: "Kestrel Dynamics",
+      headline: "China-Based Telecommunications Provider Generates 355 Qualified Appointments Across United States in 16 Months",
+      headlineHighlight: "355 Qualified Appointments",
       heroStats: [{ value: "41,200", label: "Calls placed" }, { value: "355", label: "Sales-qualified appointments" }],
       facts: [
         { label: "Industry", value: "Telecommunications" },
@@ -110,24 +112,54 @@ describe("featured image text and prompt", () => {
         { label: "Market", value: "United States" },
       ],
       channels: { rows: [{ name: "LinkedIn", activity: "x", appointments: 55 }, { name: "Voice", activity: "y", appointments: 300 }] },
+      progression: {
+        quarters: [
+          { label: "Q3 2025", count: 60, note: "", isPeak: false, isPartial: false },
+          { label: "Q4 2025", count: 110, note: "", isPeak: true, isPartial: false },
+          { label: "Q1 2026", count: 95, note: "", isPeak: false, isPartial: false },
+          { label: "Q2 2026", count: 90, note: "", isPeak: false, isPartial: true },
+        ],
+      },
     });
 
-  it("leads with the appointments stat, then the industry, market and length, all verbatim", () => {
-    expect(imageText(r())).toEqual({ value: "355", label: "Sales-qualified appointments", type: "Telecommunications", place: "United States · 16 months so far" });
+  it("bars are the quarters, verbatim, with the peak in gold and the running quarter marked", () => {
+    const d = imageData(r(), "T", "");
+    expect(d.bars).toEqual([
+      { label: "Q3 '25", count: 60, gold: false, partial: false },
+      { label: "Q4 '25", count: 110, gold: true, partial: false },
+      { label: "Q1 '26", count: 95, gold: false, partial: false },
+      { label: "Q2 '26", count: 90, gold: false, partial: true },
+    ]);
   });
 
-  it("an unbranded case study never shows the industry", () => {
-    const u = r();
-    u.unbranded = true;
-    expect(imageText(u).type).toBe("B2B company");
-    expect(illustrationPrompt(u)).not.toMatch(/telecommunications/i);
+  it("a quarter still running is never gold, even when it has the most so far", () => {
+    const s = r();
+    s.progression.quarters[3] = { label: "Q2 2026", count: 130, note: "", isPeak: true, isPartial: true };
+    expect(imageData(s, "T", "").bars.map((b) => b.gold)).toEqual([false, true, false, false]);
   });
 
-  it("never names the client or a channel brand in the image prompt", () => {
-    const p = illustrationPrompt(r());
-    expect(p).not.toMatch(/kestrel|linkedin|voice|email/i);
-    expect(p).toMatch(/no text, letters, numbers/i);
-    expect(p).toMatch(/logos/i);
+  it("the gold badge is the appointments stat and the outline badge the top channel's share", () => {
+    const d = imageData(r(), "T", "");
+    expect(d.metric).toEqual({ value: "355", label: "Sales-qualified appointments" });
+    expect(d.stat).toBe("Voice: 300 of 355 appointments");
+  });
+
+  it("with one tracked channel, the outline badge is the market and length instead", () => {
+    const one = r();
+    one.channels.rows = [{ name: "Voice", activity: "y", appointments: 300 }];
+    expect(imageData(one, "T", "").stat).toBe("United States · 16 months so far");
+  });
+
+  it("the page has the title with its yellow phrase, no orphan word, and every bar value", () => {
+    const d = imageData(r(), "Telecom Provider Generates 355 Qualified Appointments", "355 Qualified Appointments");
+    const html = buildImageHtml(d, { archivo: "", mono: "", logo: "<svg></svg>" });
+    expect(html).toContain('Telecom Provider Generates <span class="yellow">355 Qualified\u00a0Appointments</span>');
+    for (const v of ["60", "110", "95", "90", "Q4 &#39;25".replace("&#39;", "'"), "Voice: 300 of 355 appointments", "Sales-qualified appointments"]) expect(html).toContain(v);
+    expect(html).not.toMatch(/kestrel/i);
+  });
+
+  it("escapes text so a title can't break the page", () => {
+    expect(titleHtml("A <b> & Co Books 5 Meetings", "")).toBe("A &lt;b&gt; &amp; Co Books 5\u00a0Meetings");
   });
 });
 
@@ -136,6 +168,7 @@ describe("featured image title", () => {
     normalizeRevamp({
       clientName: "Kestrel Dynamics",
       headline: "China-Based Telecommunications Provider Generates 355 Qualified Appointments Across United States in 16 Months",
+      headlineHighlight: "355 Qualified Appointments",
       facts: [{ label: "Industry", value: "Telecommunications" }],
     });
 
@@ -148,24 +181,15 @@ describe("featured image title", () => {
     expect(titleIssue("Telecom Provider Generates 400 Qualified Appointments", r())).toBe("a number the headline doesn't have");
     expect(titleIssue("China-Based Telecom Provider 355 Qualified Appointments", r())).toBe("no verb");
     expect(titleIssue("A Very Long Title That Keeps Going Well Past The Word Limit Here", r())).toBe("too long");
+    expect(titleIssue("Chinese Telecom Generates 355 Qualified Appointments", r())).toBe("drops the client noun");
   });
 
-  // Every character 0.5em wide: easy to reason about.
-  const measure = (t: string, size: number) => t.length * size * 0.5;
-
-  it("fits a title in at most three lines at the largest size that works", () => {
-    const fit = fitTitle("Telecom Provider Generates 355 Qualified Appointments", measure, { maxWidth: 680 });
-    expect(fit!.lines.length).toBeLessThanOrEqual(3);
-    expect(fit!.lines.every((l) => measure(l, fit!.size) <= 680)).toBe(true);
-    expect(fit!.lines.join(" ")).toBe("Telecom Provider Generates 355 Qualified Appointments");
-    // One size up would need a fourth line (or a line too wide).
-    const sizes = [84, 76, 68, 60, 54, 48, 44];
-    const bigger = sizes[sizes.indexOf(fit!.size) - 1];
-    if (bigger) expect(fitTitle("Telecom Provider Generates 355 Qualified Appointments", measure, { maxWidth: 680, sizes: [bigger] })).toBeNull();
-  });
-
-  it("gives up (null) when even the smallest size needs a fourth line", () => {
-    expect(fitTitle("word ".repeat(40).trim(), measure, { maxWidth: 300 })).toBeNull();
+  it("the yellow phrase: the AI's pick if it's in the title, else the sheet's highlight, else from the number on", () => {
+    const t = "Telecom Provider Generates 355 Qualified Appointments";
+    expect(pickHighlight(t, "355 qualified appointments", "")).toBe("355 Qualified Appointments");
+    expect(pickHighlight(t, "made up phrase", "355 Qualified Appointments")).toBe("355 Qualified Appointments");
+    expect(pickHighlight(t, "", "Across United States")).toBe("355 Qualified Appointments");
+    expect(pickHighlight("IT Provider Builds Qualified Pipeline", "", "")).toBe("");
   });
 });
 
