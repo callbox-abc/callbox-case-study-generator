@@ -146,8 +146,9 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
      doesn't have, the headline's verb and client-type noun kept. Otherwise the full headline is used.
    - Right: the skill's results ("dashboard") layout from the campaign's own numbers: a glass chart card
      with one bar per quarter (up to 6; the peak full quarter in gold, the running quarter dashed and
-     marked "so far"), a trend line, a gold badge with the appointment total, and an outline badge with
-     the top channel's share (or the market and length with one channel). No AI art: every number is
+     labelled as its quarter), a trend line, a gold badge with the appointment total, and an outline
+     badge with the top channel and its appointments (or the market and length with one channel). The
+     chart card has no blur effects: on Vercel's software-rendered Chrome they came out as bands. No AI art: every number is
      from CallboxOne, and every week looks like the same set.
    - Image files get a unique name per upload (`-featured-<code>.webp`): WordPress reuses a deleted
      file's name, and the CMS cache kept serving the deleted image at that URL.

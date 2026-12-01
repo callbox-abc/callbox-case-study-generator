@@ -5,7 +5,7 @@
 //          most three lines (the browser shrinks the type until it fits).
 //   right  the skill's results ("dashboard") layout drawn from the campaign's own numbers: a glass
 //          chart card with one bar per quarter (peak in gold, trend line), a gold badge with the
-//          appointment total, and an outline badge with the top channel's share.
+//          appointment total, and an outline badge with the top channel and its appointments.
 // Every number on the image comes from the sheet (CallboxOne data), verbatim. No AI art: the image
 // says something, and every week looks like the same set. Rendered by headless Chrome (lib/pdf.ts).
 
@@ -51,6 +51,8 @@ export function titleIssue(title: string, r: RevampCaseStudy): string {
   // The client type keeps its noun ("Provider"), so "China-Based … Provider" can't become "Chinese Telecom".
   const noun = CLIENT_NOUN.exec(r.headline)?.[0];
   if (noun && !new RegExp(`\\b${noun}\\b`, "i").test(t)) return "drops the client noun";
+  // "Qualified" is the strength of the claim: "355 Appointments" undersells "355 Qualified Appointments".
+  if (/\bqualified\b/i.test(r.headline) && !/\bqualified\b/i.test(t)) return "drops Qualified";
   return "";
 }
 
@@ -78,7 +80,7 @@ export async function shortTitle(r: RevampCaseStudy): Promise<{ title: string; h
   const prompt = [
     "Rewrite this B2B case study headline as a short title for its featured image.",
     "Rules: at most 9 words and 60 characters. Title Case. It must read as a sentence: keep the client type, the headline's verb and the outcome (shape: [client type] [verb] [outcome]).",
-    "Describe the client by type as the headline does, keeping its noun (Provider, Company, Firm, Agency…) and where it is based if the headline says so; a short form of the industry is fine (\"China-Based Telecom Provider\"), but never turn it into a nationality (not \"Chinese Telecom\") and never use a company name. Keep at most one number, and only a number that is in the headline. Drop the market, region or duration first if it is too long. Add no facts or claims the headline doesn't make. No em dashes, no quotes, no ending punctuation.",
+    "Describe the client by type as the headline does, keeping its noun (Provider, Company, Firm, Agency…), keeping the word \"Qualified\" if the headline has it, and where it is based if the headline says so; a short form of the industry is fine (\"China-Based Telecom Provider\"), but never turn it into a nationality (not \"Chinese Telecom\") and never use a company name. Keep at most one number, and only a number that is in the headline. Drop the market, region or duration first if it is too long. Add no facts or claims the headline doesn't make. No em dashes, no quotes, no ending punctuation.",
     'Also give "highlight": the outcome phrase of your title, copied exactly from it (usually the number and what it counts, e.g. "355 Qualified Appointments").',
     'Return JSON only: {"title": string, "highlight": string}',
     `Headline: ${headline}`,
@@ -107,6 +109,17 @@ export async function shortTitle(r: RevampCaseStudy): Promise<{ title: string; h
 // "Q3 2025" -> "Q3 '25"; "Aug–Sep 2025" -> "Aug–Sep '25".
 export const shortPeriod = (label: string) => label.replace(/\b(19|20)(\d{2})\b/, "'$2");
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+// The chart's label for a period. The period still running is often labelled by its months
+// ("Oct–Nov 2026"), which is wider than the others and crowds its neighbour: it shows as its quarter
+// ("Q4 '26"; its bar is dashed). A launch period keeps its months (it is shorter than a quarter).
+export function chartLabel(label: string, running: boolean): string {
+  const m = /^([A-Za-z]{3})[A-Za-z]*\b.*?\b((?:19|20)\d{2})\b/.exec(label.trim());
+  const month = m ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
+  if (running && month >= 0) return `Q${Math.floor(month / 3) + 1} '${m![2].slice(2)}`;
+  return shortPeriod(label);
+}
+
 export type ImageData = {
   title: string;
   highlight: string;
@@ -121,7 +134,7 @@ export function imageData(r: RevampCaseStudy, title: string, highlight: string):
   const full = periods.filter((q) => !q.isPartial);
   const peak = Math.max(0, ...full.map((q) => q.count ?? 0));
   const bars = periods.map((q) => ({
-    label: shortPeriod(q.label),
+    label: chartLabel(q.label, q.isPartial),
     count: q.count ?? 0,
     // The peak among full quarters; a quarter still running is never the highlight.
     gold: !q.isPartial && (q.isPeak || ((q.count ?? 0) === peak && peak > 0)),
@@ -129,17 +142,18 @@ export function imageData(r: RevampCaseStudy, title: string, highlight: string):
   }));
   const stat = r.heroStats.find((s) => /appointment/i.test(s.label)) ?? r.heroStats[0] ?? null;
   const tracked = r.channels.rows.filter((c) => c.appointments !== null && c.appointments > 0);
-  const total = tracked.reduce((t, c) => t + (c.appointments ?? 0), 0);
   const top = [...tracked].sort((a, b) => (b.appointments ?? 0) - (a.appointments ?? 0))[0];
   const period = fact(r, "period measured");
-  const months = /(\d+)\s+months?(\s+so far)?/i.exec(period);
-  const place = [fact(r, "market"), months ? `${months[1]} months${months[2] ? " so far" : ""}` : ""].filter(Boolean).join(" · ");
+  const months = /(\d+)\s+months?/i.exec(period);
+  const place = [fact(r, "market"), months ? `${months[1]} month${months[1] === "1" ? "" : "s"}` : ""].filter(Boolean).join(" · ");
   return {
     title,
     highlight,
     bars,
     metric: stat ? { value: stat.value, label: stat.label } : null,
-    stat: top && tracked.length > 1 ? `${top.name}: ${top.appointments} of ${total} appointments` : place,
+    // Only one total on the image (the gold badge). Channel-tracked appointments can add up to less
+    // than it (338 of 355), so the share isn't shown as "x of y".
+    stat: top && tracked.length > 1 ? `Top channel: ${top.name} · ${top.appointments} appointments` : place,
   };
 }
 
@@ -178,11 +192,9 @@ function chartSvg(bars: ImageData["bars"], cw: number, ch: number): string {
         : `fill="${PAPER}" fill-opacity=".05" stroke="${PAPER}" stroke-opacity=".5" stroke-width="1.5"${b.partial ? ' stroke-dasharray="5 5"' : ""}`;
       return [
         `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${bw}" height="${(base - y).toFixed(0)}" rx="10" ${fill}/>`,
-        b.gold ? `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${bw}" height="10" rx="5" fill="#FFE27A" filter="url(#glow)"/>` : "",
+        b.gold ? `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${bw}" height="10" rx="5" fill="#FFE27A"/>` : "",
         `<text x="${(x + bw / 2).toFixed(0)}" y="${(y - 24).toFixed(0)}" text-anchor="middle" class="bv${b.gold ? " gold" : ""}">${esc(String(b.count))}</text>`,
         `<text x="${(x + bw / 2).toFixed(0)}" y="${base + 34}" text-anchor="middle" class="bl">${esc(b.label)}</text>`,
-        // The quarter still running (dashed bar) says so.
-        b.partial ? `<text x="${(x + bw / 2).toFixed(0)}" y="${base + 54}" text-anchor="middle" class="bl sofar">so far</text>` : "",
       ].join("");
     })
     .join("");
@@ -191,13 +203,16 @@ function chartSvg(bars: ImageData["bars"], cw: number, ch: number): string {
   return `<svg viewBox="0 0 ${cw} ${ch}" width="${cw}" height="${ch}" style="position:absolute; inset:0;">
       <defs>
         <linearGradient id="barGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE27A"/><stop offset=".4" stop-color="${YELLOW}"/><stop offset="1" stop-color="${YELLOW}" stop-opacity=".25"/></linearGradient>
-        <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="${cw}" height="${ch}"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-      </defs>
+              </defs>
       ${grid}
       <line x1="40" x2="${cw - 40}" y1="${base}" y2="${base}" stroke="${PAPER}" stroke-opacity=".25"/>
       ${shapes}
-      ${n > 1 ? `<polyline points="${tops.map(([x, y]) => `${x.toFixed(0)},${y.toFixed(0)}`).join(" ")}" fill="none" stroke="${YELLOW}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".9" filter="url(#glow)"/>` : ""}
-      ${peak ? `<circle cx="${peak[0].toFixed(0)}" cy="${peak[1].toFixed(0)}" r="15" fill="${YELLOW}" fill-opacity=".25"/><circle cx="${peak[0].toFixed(0)}" cy="${peak[1].toFixed(0)}" r="7" fill="${YELLOW}" filter="url(#glow)"/>` : ""}
+      ${n > 1 ? (() => {
+        const pts = tops.map(([x, y]) => `${x.toFixed(0)},${y.toFixed(0)}`).join(" ");
+        // A wide faint stroke under the line stands in for a blur glow.
+        return `<polyline points="${pts}" fill="none" stroke="${YELLOW}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".12"/><polyline points="${pts}" fill="none" stroke="${YELLOW}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".95"/>`;
+      })() : ""}
+      ${peak ? `<circle cx="${peak[0].toFixed(0)}" cy="${peak[1].toFixed(0)}" r="15" fill="${YELLOW}" fill-opacity=".25"/><circle cx="${peak[0].toFixed(0)}" cy="${peak[1].toFixed(0)}" r="7" fill="${YELLOW}"/>` : ""}
     </svg>`;
 }
 
@@ -238,16 +253,15 @@ export function buildImageHtml(d: ImageData, a: Assets): string {
        letter-spacing:-.025em; font-size:90px; line-height:1.02; max-width:680px; }
   h1 .yellow { color:${YELLOW}; }
   .right { position:absolute; left:50%; top:0; width:50%; height:100%; z-index:3; }
-  .card { position:absolute; border-radius:32px; background:linear-gradient(150deg, rgba(255,255,255,.10), rgba(255,255,255,.02));
-    border:1px solid rgba(255,255,255,.16); box-shadow:0 40px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.2), 0 0 60px rgba(255,202,9,.08); }
+  /* Flat fill and border, no big blurred shadow: on Vercel's software-rendered Chrome the shadow and
+     a blur filter came out as hard horizontal bands across the card. */
+  .card { position:absolute; border-radius:32px; background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.16); }
   .card-hd { position:absolute; left:28px; top:24px; display:flex; align-items:center; gap:7px; z-index:2; }
   .card-hd .dot { width:9px; height:9px; border-radius:50%; background:rgba(244,242,236,.25); }
   .lbl2 { margin-left:12px; font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:${PAPER}; opacity:.7; }
   .bv { font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:15px; fill:${PAPER}; opacity:.75; }
   .bv.gold { fill:${YELLOW}; opacity:1; }
-  .bl { font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:13px; letter-spacing:.06em; fill:${PAPER}; opacity:.6; }
-  .bl.sofar { font-size:11px; letter-spacing:.12em; text-transform:uppercase; opacity:.45; }
-  .metric { position:absolute; z-index:4; display:flex; flex-direction:column; gap:6px; padding:20px 28px; border-radius:24px;
+  .bl { font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:13px; letter-spacing:.06em; fill:${PAPER}; opacity:.6; }  .metric { position:absolute; z-index:4; display:flex; flex-direction:column; gap:6px; padding:20px 28px; border-radius:24px;
     background:linear-gradient(140deg, #FFE27A, ${YELLOW} 55%, #D9A800); box-shadow:0 24px 50px rgba(0,0,0,.55), 0 0 50px rgba(255,202,9,.35); color:${INK}; }
   .metric b { font-family:'Archivo',sans-serif; font-weight:800; font-variation-settings:'wdth' 86; font-size:56px; line-height:.95; letter-spacing:-.02em; }
   .metric span { font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:13px; letter-spacing:.12em; text-transform:uppercase; }
