@@ -8,6 +8,7 @@
 //   MAIN_CLIENT_USERNAME  WordPress user that owns the Application Password (needs edit_pages
 //                         and upload_files: an Editor or Administrator)
 //   MAIN_CLIENT_PASSWORD  Application Password for that user
+//   PUBLIC_SITE_URL (optional) public site base for asset links, default https://www.callboxinc.com
 //   WP_REVAMP_TEMPLATE (optional) template file, default "template-case-study-revamp.php"
 //   WP_CASE_STUDY_PARENT_ID (optional) parent page id for case studies. Without it, the parent is
 //     looked up: the page titled PARENT_TITLE, else the page with slug "case-studies".
@@ -83,6 +84,24 @@ export type DraftPageResult = {
   parent: { status: "set"; id: number; title: string } | { status: "kept"; id: number } | { status: "notFound" };
 };
 
+// A Media Library URL as the public site serves it: the CMS host (MAINSITE_URL) swapped for the
+// public site (James, 2026-12-02: the Asset URL in the CMS must be www, not cms). The live site
+// serves /wp-content/uploads/ from www (checked 2026-12-02). Other URLs are left as they are.
+export function publicAssetUrl(url: string): string {
+  const cms = (process.env.MAINSITE_URL || "").replace(/\/+$/, "");
+  const site = (process.env.PUBLIC_SITE_URL || "https://www.callboxinc.com").replace(/\/+$/, "");
+  try {
+    const u = new URL(url);
+    if (!cms || u.host !== new URL(cms).host) return url;
+    const s = new URL(site);
+    u.protocol = s.protocol;
+    u.host = s.host;
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 // How the PDF goes into the asset field, from what the field holds now: a text or URL field reads
 // as a string (send the Media Library URL); a File field reads as false, an id or an object (send
 // the attachment id).
@@ -91,7 +110,7 @@ export function pdfFieldValue(current: unknown, pdf: { id: number; url: string }
   // REST (undefined) or an empty one (null) is sent the URL; saveDraftPage reports whether it stuck,
   // and retries with the attachment id if WordPress rejects a URL (a File field).
   return typeof current === "string" || current === null || current === undefined
-    ? { as: "url", value: pdf.url }
+    ? { as: "url", value: publicAssetUrl(pdf.url) }
     : { as: "attachment", value: pdf.id };
 }
 
