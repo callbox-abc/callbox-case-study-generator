@@ -4,8 +4,9 @@
 //          the app in the brand fonts (Archivo, IBM Plex Mono). The short title is written by the
 //          AI from the headline and checked: no client name, no number the headline doesn't have.
 //          If no title can be fitted, the hero number and its label are shown instead.
-//   right  a Gemini flat 2D vector illustration: no text, letters, icons or logos (the model
-//          garbles text and draws brand marks when channels are named, so none are named).
+//   right  a Gemini flat 2D vector illustration in the house style (a fixed reference image is
+//          sent with every request): no text, letters, icons or logos (the model garbles text and
+//          draws brand marks when channels are named, so none are named).
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -14,7 +15,7 @@ import { ImageResponse } from "next/og";
 import { parse as parseFont, type Glyph } from "opentype.js";
 import sharp from "sharp";
 import { FALLBACK_MODEL } from "@/lib/aiModels";
-import { namesClient } from "@/lib/narrative";
+import { namesClient, titleCase } from "@/lib/narrative";
 import type { RevampCaseStudy } from "@/lib/revamp";
 
 export const IMAGE_W = 1600;
@@ -85,7 +86,8 @@ export async function shortTitle(r: RevampCaseStudy): Promise<string> {
     const model = new GoogleGenerativeAI(key).getGenerativeModel({ model: FALLBACK_MODEL, generationConfig: { temperature: 0.4 } }, { timeout: 30_000 });
     for (let i = 0; i < 2; i++) {
       const t = (await model.generateContent(prompt)).response.text().replace(/[\s"'“”.]+$/g, "").replace(/^["'“”\s]+/, "").replace(/\s*[—–]\s*/g, ": ").trim();
-      if (!titleIssue(t, r)) return t;
+      // Same Title Case as the headlines ("in", "of", "across" stay lowercase).
+      if (!titleIssue(t, r)) return titleCase(t);
     }
   } catch {
     // the headline is used instead
@@ -126,19 +128,25 @@ export function fitTitle(
 
 /* --------------------------------- illustration --------------------------------- */
 
+// The house illustration style (James, 2026-12-01: "consistent"). Every request sends the same
+// reference image (public/featured-style-reference.png) and these same rules, so each week's picture
+// is new but always looks like part of one set.
+export const STYLE_RULES = [
+  "Match the attached reference image's style exactly: same flat 2D vector look, same thin uniform yellow (#FFCA09) outline strokes, same small flat grey and white geometric shapes (triangles, squares, hexagons, dots), same flat yellow and white circles with thin rings, same plain very dark charcoal background (#0E0E0E), same density and spacing.",
+  "Flat fills only: no 3D, no shading, no gradients, no glow, no shadows, no textures, no glossy, glass or metal materials, not photorealistic.",
+  "Palette only: #0E0E0E background, #FFCA09 yellow, white and two or three soft greys.",
+  "One uniform background colour from edge to edge: no panels, frames, borders, split areas or vignette.",
+  "Strictly no text, letters, numbers, words, icons, symbols, pictograms, logos, brand marks, app or social media icons, screens, user interfaces, charts, people or faces.",
+].join(" ");
+
 export function illustrationPrompt(r: RevampCaseStudy): string {
   const industry = r.unbranded ? "" : fact(r, "industry");
   const field = industry ? `the ${industry.toLowerCase()} industry` : "B2B technology";
   return [
-    `Flat 2D vector illustration for a B2B case study about sales growth in ${field}.`,
-    "Concept: many small scattered shapes (prospects) flowing along a simple path or funnel and becoming a few highlighted circles (qualified sales appointments).",
-    "Style: modern flat editorial vector art, simple geometric shapes, solid flat fills, crisp clean edges, generous spacing, a light paper grain at most.",
-    "Limited palette only: very dark charcoal background (#0E0E0E), warm yellow (#FFCA09), white and a few soft greys.",
-    "One single uniform background colour (#0E0E0E) from edge to edge: no panels, frames, borders, split areas, vignette or background texture.",
-    "Not 3D, not photorealistic, no glossy, glass or metal materials, no glow, lens flares, shadows or heavy gradients.",
-    "Place the illustration in the right half of the frame; leave the left half as plain background with no shapes, for text that is added later.",
-    "Strictly no text, letters, numbers, words, icons, symbols, pictograms, logos, brand marks, app or social media icons, screens, user interfaces, charts, people or faces.",
-    "Wide 16:9 landscape.",
+    `Create a new illustration for a B2B lead generation case study about sales growth in ${field}.`,
+    "Concept, in the same visual language as the reference: many small scattered shapes (prospects) being guided along a simple outlined path, funnel or channel and becoming a few highlighted yellow and white circles (qualified sales appointments). Vary the composition from the reference, keep the style identical.",
+    STYLE_RULES,
+    "Composition: wide 16:9 landscape. Keep the whole illustration inside the right half of the frame, with a clear margin from the centre line and from every edge: nothing cut off by the frame, nothing reaching into the left half. Leave the left half as plain background with nothing in it, for text that is added later.",
   ].join(" ");
 }
 
@@ -152,10 +160,14 @@ export function altText(r: RevampCaseStudy, title = ""): string {
 async function generateIllustration(prompt: string): Promise<Buffer> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set on the server.");
+  // The style reference goes first, then the instructions that point to it.
+  const reference = await asset("public", "featured-style-reference.png");
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+    body: JSON.stringify({
+      contents: [{ parts: [{ inlineData: { mimeType: "image/png", data: reference.toString("base64") } }, { text: prompt }] }],
+    }),
     signal: AbortSignal.timeout(150_000),
   });
   const json: any = await res.json().catch(() => ({}));

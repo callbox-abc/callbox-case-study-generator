@@ -30,6 +30,10 @@ import { deleteMedia, mediaExists, pageDeleted, saveDraftPage, setFeaturedImage,
 const TABLE = "app_cache";
 const stateKey = (cycle: string) => `case-study-of-the-week:draft:${cycle}`;
 const MAX_TRIES = 2; // per phase
+// A new name for every image upload (short time code at the end). WordPress reuses a file name once
+// its file is deleted, and the CMS cache keeps serving the deleted file at that URL: a fixed name
+// made a new image show up as the old one.
+const imageFileName = (sheet: RevampCaseStudy) => `${pdfFileName(sheet)}-featured-${Date.now().toString(36)}.webp`;
 const SEO_LABELS = ["SEO title", "Meta description", "Focus keyword"]; // as lib/narrative.ts names them
 const LEASE_MS = 320_000; // longer than one function run (300s)
 
@@ -170,7 +174,7 @@ export async function remakeImage(cycle: string): Promise<void> {
   try {
     const sheet = normalizeRevamp(st.sheet);
     const img = await makeFeaturedImage(sheet);
-    const uploaded = await uploadMedia(img.bytes, `${pdfFileName(sheet)}-featured.webp`, "image/webp", { title: sheet.headline, altText: img.alt });
+    const uploaded = await uploadMedia(img.bytes, imageFileName(sheet), "image/webp", { title: sheet.headline, altText: img.alt });
     await setFeaturedImage(st.cmsDraft!.id, uploaded.id);
     const old = st.image;
     st.image = uploaded;
@@ -263,7 +267,7 @@ async function phaseImage(st: State) {
   st.image = null;
   try {
     const img = await makeFeaturedImage(sheet);
-    const name = `${pdfFileName(sheet)}-featured.webp`;
+    const name = imageFileName(sheet);
     st.image = await uploadMedia(img.bytes, name, "image/webp", { title: sheet.headline, altText: img.alt });
   } catch (e) {
     if (st.tries + 1 < MAX_TRIES) throw e; // try once more
