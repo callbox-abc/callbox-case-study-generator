@@ -242,7 +242,7 @@ async function phasePdf(st: State, origin: string) {
         `The PDF is in the Media Library (${st.pdf.url}) but the page's General asset field (${f.field}) didn't take it: ` +
           (f.assetLikeKeys.length
             ? `set WP_PDF_ACF_FIELD to one of ${f.assetLikeKeys.join(", ")}.`
-            : "make sure the General field group is shown on the revamp template, or paste the link in by hand.")
+            : "in ACF, open the General field group and turn on Settings > Show in REST API, and make sure its location rules include the revamp template. Or paste the link into Asset URL by hand.")
       );
     }
   } catch (e) {
