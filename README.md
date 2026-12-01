@@ -155,6 +155,15 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
 HubSpot role, anything the checks removed) stay empty and are listed on the card under "Left empty for
 the team". A failed image or PDF is noted and the rest still runs; Retry continues from the step that
 failed. "Draft it now" on the card runs the same steps by hand (e.g. for a week picked before this existed).
+A reviewed sheet keeps every reviewed field; the AI only fills its empty SEO fields (then it needs a
+review again). "Fill SEO and PDF" on a finished draft that is missing either runs the steps again on
+the same WordPress draft, keeping its image: the page's fields are sent again from the sheet (edits
+made only in wp-admin are overwritten) and a new PDF replaces the old one.
+On Vercel the PDF routes ship Chromium's `bin` files (`outputFileTracingIncludes` in `next.config.js`);
+without them Chrome can't start ("…/@sparticuz/chromium/bin does not exist").
+A WordPress draft deleted in wp-admin (gone, or in the Trash) is never brought back: the next send
+(Run again, Fill SEO and PDF, the weekly run, or Send to CMS in the editor) creates a new draft and
+updates its link everywhere. A featured image deleted from the Media Library is made again.
 "Remake image" on a finished draft makes a new featured image and sets it on the same WordPress draft
 (only the image changes there, so edits made in wp-admin are kept); the old image is deleted from the
 Media Library.

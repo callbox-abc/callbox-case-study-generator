@@ -14,6 +14,12 @@ const nextConfig = {
       "./node_modules/@fontsource/archivo/files/archivo-latin-{600,800}-normal.woff",
       "./node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff",
     ],
+    // Chromium's compressed browser files are loaded at run time, so the build doesn't find them on
+    // its own ("…/@sparticuz/chromium/bin does not exist"). Only the routes that print PDFs get them
+    // (~70MB), not every API function.
+    "/api/featured/draft": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/api/cron/featured": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/api/cron/top-clients/resume": ["./node_modules/@sparticuz/chromium/bin/**"],
   },
 };
 

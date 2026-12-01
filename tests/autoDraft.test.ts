@@ -237,6 +237,29 @@ describe("saveDraftPage", () => {
     expect(res.pdfField).toMatchObject({ stored: false, as: "url", assetLikeKeys: ["cbasset_pdf"] });
   });
 
+  it("creates a new draft when the old one was deleted in wp-admin (gone)", async () => {
+    const calls = mockFetch((c) =>
+      c.method === "GET" && /pages\/101/.test(c.url) ? { status: 404, json: { code: "rest_post_invalid_id" } } : { json: { id: 202, status: "draft", acf: c.body?.acf } }
+    );
+    const res = await saveDraftPage(drafted(), { pageId: 101 });
+    expect(calls.at(-1)!.url).toBe("https://cms.example/wp-json/wp/v2/pages");
+    expect(res).toMatchObject({ id: 202, replacedPageId: 101 });
+  });
+
+  it("creates a new draft when the old one is in the Trash (and leaves the trashed one alone)", async () => {
+    const calls = mockFetch((c) =>
+      c.method === "GET" ? { json: { id: 101, status: "trash", parent: 9, acf: {} } } : { json: { id: 203, status: "draft", acf: c.body?.acf } }
+    );
+    const res = await saveDraftPage(drafted(), { pageId: 101 });
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual(["https://cms.example/wp-json/wp/v2/pages"]);
+    expect(res).toMatchObject({ id: 203, replacedPageId: 101 });
+  });
+
+  it("Remake image on a deleted draft says how to recreate it", async () => {
+    mockFetch(() => ({ status: 404, json: {} }));
+    await expect(setFeaturedImage(101, 88)).rejects.toThrow(/was deleted/);
+  });
+
   it("never touches a page that is no longer a draft", async () => {
     mockFetch(() => ({ json: { id: 101, status: "publish", parent: 9, acf: {} } }));
     await expect(saveDraftPage(drafted(), { pageId: 101 })).rejects.toThrow(/not a draft/);
