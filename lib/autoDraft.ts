@@ -14,6 +14,7 @@
 // One step per function run, state in Supabase (app_cache), like the weekly job: the cron chain
 // (app/api/cron/featured) or the "Draft it now" button (app/api/featured/draft) runs the steps.
 
+import { sendDraftEmail } from "@/lib/notifyEmail";
 import { leftEmpty, type AutoDraftPhase, type AutoDraftView } from "@/lib/caseStudyOfWeek";
 import { draftNarrative } from "@/lib/draftNarrative";
 import { makeFeaturedImage } from "@/lib/featuredImage";
@@ -52,6 +53,9 @@ type State = {
   notes: string[];
   error: string | null;
   leaseUntil: number;
+  // When the "draft is ready" email went out (lib/notifyEmail.ts). Sent once per week: a run
+  // again or a remade image doesn't send it again.
+  emailedAt?: string | null;
 };
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 400);
@@ -89,6 +93,7 @@ const view = (cycle: string, row: { status: string; state: State; updatedAt: str
   notes: row.state.notes,
   error: row.state.error,
   updatedAt: row.updatedAt,
+  emailedAt: row.state.emailedAt ?? null,
 });
 
 // The card's view. A finished draft's WordPress page is checked each time: if someone deleted it in
@@ -161,6 +166,18 @@ export async function rerunAutoDraft(cycle: string): Promise<boolean> {
   if (!row || row.status !== "done") return false;
   await save(cycle, { ...row.state, phase: "sheet", tries: 0, error: null, notes: [], leaseUntil: 0 }, "running");
   return true;
+}
+
+// "Send email" on a finished draft: sends the "draft is ready" email now, also when it already went
+// out (e.g. to check it, or after the recipients changed).
+export async function emailNow(cycle: string): Promise<void> {
+  const row = await load(cycle);
+  if (!row || row.status !== "done" || !row.state.cmsDraft) throw new Error("There is no finished auto-draft this week to email about.");
+  const st = row.state;
+  st.emailedAt = null;
+  await emailTeam(st, cycle);
+  await save(cycle, st, "done");
+  if (!st.emailedAt) throw new Error(st.notes.find((n) => n.startsWith("No email sent"))?.replace(/^No email sent: /, "") || "The email was not sent.");
 }
 
 // "Remake image" on a finished draft: a new featured image from the saved sheet, set on the same
@@ -312,6 +329,27 @@ async function phasePdf(st: State, origin: string) {
   st.phase = "done";
 }
 
+// The "draft is ready" email. A failure is noted on the card; the draft itself is done either way.
+async function emailTeam(st: State, cycle: string) {
+  const sheet = normalizeRevamp(st.sheet);
+  try {
+    const to = await sendDraftEmail({
+      title: sheet.headline,
+      description: sheet.dek || sheet.seo.metaDescription,
+      editUrl: st.cmsDraft!.editLink,
+      imageUrl: st.image?.url ?? null,
+      cycle,
+      leftEmpty: st.leftEmpty.length,
+    });
+    st.emailedAt = new Date().toISOString();
+    st.notes = st.notes.filter((n) => !n.startsWith("No email"));
+    st.notes.push(`Emailed ${to.join(", ")}.`);
+  } catch (e) {
+    st.notes = st.notes.filter((n) => !n.startsWith("No email"));
+    st.notes.push(`No email sent: ${msg(e)}`);
+  }
+}
+
 /* ----------------------------------- steps ----------------------------------- */
 
 // Runs one phase. Returns whether the draft is finished (or can't continue).
@@ -339,6 +377,7 @@ export async function runAutoDraftStep(cycle: string, origin: string): Promise<{
 
   if (st.phase === "done") {
     st.error = null;
+    if (!st.emailedAt && st.cmsDraft) await emailTeam(st, cycle);
     await save(cycle, st, "done");
     return { done: true, phase: "done" };
   }

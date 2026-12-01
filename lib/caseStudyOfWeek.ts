@@ -25,6 +25,7 @@ export type AutoDraftView = {
   notes: string[];
   error: string | null;
   updatedAt: string;
+  emailedAt: string | null; // when the "draft is ready" email went to the team
 };
 
 // Fields the auto-draft leaves for the team: what no data backs (no guessing), plus anything the

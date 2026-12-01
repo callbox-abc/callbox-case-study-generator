@@ -116,7 +116,7 @@ const PHASE_LABEL: Record<AutoDraftView["phase"], string> = {
   done: "Done",
 };
 const PHASES: AutoDraftView["phase"][] = ["sheet", "image", "cms", "pdf", "done"];
-type DraftAction = "start" | "retry" | "image" | "rerun";
+type DraftAction = "start" | "retry" | "image" | "rerun" | "email";
 const linkStyle: React.CSSProperties = { color: YELLOW, fontWeight: 700 };
 const smallBtn: React.CSSProperties = {
   padding: "7px 12px",
@@ -221,7 +221,16 @@ function AutoDraftStatus({
         </div>
       )}
       {d.notes.length > 0 && <div style={muted}>{d.notes.join(" ")}</div>}
-      {startError && <div style={{ color: "#fca5a5" }}>{busyAction === "rerun" ? rerunLabel : "Remake image"} failed: {startError}</div>}
+      <div style={muted}>
+        {d.emailedAt
+          ? `Emailed the team ${new Date(d.emailedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`
+          : "The team hasn't been emailed about this draft yet."}
+      </div>
+      {startError && (
+        <div style={{ color: "#fca5a5" }}>
+          {busyAction === "rerun" ? rerunLabel : busyAction === "email" ? "Send email" : "Remake image"} failed: {startError}
+        </div>
+      )}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button
           style={smallBtn}
@@ -234,6 +243,11 @@ function AutoDraftStatus({
         {d.cmsDraft && (
           <button style={smallBtn} disabled={busy} onClick={() => onRun("image")} title="A new featured image on the same WordPress draft; the old one is deleted from the Media Library">
             {busy && busyAction === "image" ? "Making a new image…" : "Remake image"}
+          </button>
+        )}
+        {d.cmsDraft && (
+          <button style={smallBtn} disabled={busy} onClick={() => onRun("email")} title="Emails the team the title, a short description and the WordPress edit link">
+            {busy && busyAction === "email" ? "Sending…" : d.emailedAt ? "Send email again" : "Send email"}
           </button>
         )}
       </div>
@@ -385,8 +399,8 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
       }
     } catch (e: any) {
       setError("");
-      // A failed image remake leaves the finished draft as it was; only the message is shown.
-      if (action !== "image") {
+      // A failed image remake or email leaves the finished draft as it was; only the message is shown.
+      if (action !== "image" && action !== "email") {
         setData((d) => (d ? { ...d, autoDraft: d.autoDraft ? { ...d.autoDraft, status: "failed", error: e?.message || "Auto-draft failed." } : d.autoDraft } : d));
       }
       setStartError(e?.message || "unknown error");
