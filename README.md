@@ -136,12 +136,16 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
    panel), the AI drafts every empty field including the SEO fields (`lib/draftNarrative.ts`, same
    guardrails as the editor), sentences with numbers CallboxOne doesn't back are removed
    (`lib/truthCheck.ts`), and the sheet is saved as the client's **unreviewed** sheet.
-2. **image**: 1600x900 WebP, uploaded to the **Media Library** (`lib/featuredImage.tsx`). Left: the
-   Callbox logo, a CASE STUDY label, the hero number and its label (the appointments stat first), the
-   industry, and the market and program length, drawn by the app in Archivo and IBM Plex Mono from the
-   sheet's data, verbatim; never the headline (the H1 shows it). Right: a Gemini illustration
-   (`FEATURED_IMAGE_MODEL`, default `gemini-3-pro-image`) of one clean object, with no text, icons or
-   logos; channels and the client are never named in its prompt (naming LinkedIn drew its logo).
+2. **image**: 1600x900 WebP, uploaded to the **Media Library** (`lib/featuredImage.tsx`). Left, drawn
+   by the app in Archivo and IBM Plex Mono: the Callbox logo, a CASE STUDY label, a **short version of
+   the case study title** in at most three lines (largest size that fits, measured with the font), the
+   industry, and the market and program length. The short title is written by Gemini Flash from the
+   headline and must pass `titleIssue`: at most 10 words, never the client's name, no number the
+   headline doesn't have, and the headline's verb kept. If it fails, the full headline is tried; if
+   that doesn't fit in three lines either, the hero number and its label are shown. Right: a Gemini
+   **flat 2D vector illustration** (`FEATURED_IMAGE_MODEL`, default `gemini-3-pro-image`) on one
+   uniform background, with no text, icons or logos; channels and the client are never named in its
+   prompt (naming LinkedIn drew its logo).
 3. **cms**: the WordPress draft page with its ACF fields, Yoast SEO fields and featured image
    (`lib/wordpress.ts`). Never published.
 4. **pdf**: headless Chrome prints `/print?key=...` (the same sheet and print CSS as Download PDF,

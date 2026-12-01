@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leftEmpty } from "@/lib/caseStudyOfWeek";
-import { illustrationPrompt, imageText } from "@/lib/featuredImage";
+import { fitTitle, illustrationPrompt, imageText, titleIssue } from "@/lib/featuredImage";
 import { mergeNarrative, pendingFields } from "@/lib/narrative";
 import { normalizeRevamp, toYoastMeta } from "@/lib/revamp";
 import { sheetFromStored } from "@/lib/sheetFromImport";
@@ -128,6 +128,44 @@ describe("featured image text and prompt", () => {
     expect(p).not.toMatch(/kestrel|linkedin|voice|email/i);
     expect(p).toMatch(/no text, letters, numbers/i);
     expect(p).toMatch(/logos/i);
+  });
+});
+
+describe("featured image title", () => {
+  const r = () =>
+    normalizeRevamp({
+      clientName: "Kestrel Dynamics",
+      headline: "China-Based Telecommunications Provider Generates 355 Qualified Appointments Across United States in 16 Months",
+      facts: [{ label: "Industry", value: "Telecommunications" }],
+    });
+
+  it("accepts a short title that keeps the type, the verb and the headline's number", () => {
+    expect(titleIssue("Telecom Provider Generates 355 Qualified Appointments", r())).toBe("");
+  });
+
+  it("rejects a title that names the client, adds a number, drops the verb or runs long", () => {
+    expect(titleIssue("Kestrel Generates 355 Qualified Appointments", r())).toBe("names the client");
+    expect(titleIssue("Telecom Provider Generates 400 Qualified Appointments", r())).toBe("a number the headline doesn't have");
+    expect(titleIssue("China-Based Telecom Provider 355 Qualified Appointments", r())).toBe("no verb");
+    expect(titleIssue("A Very Long Title That Keeps Going Well Past The Word Limit Here", r())).toBe("too long");
+  });
+
+  // Every character 0.5em wide: easy to reason about.
+  const measure = (t: string, size: number) => t.length * size * 0.5;
+
+  it("fits a title in at most three lines at the largest size that works", () => {
+    const fit = fitTitle("Telecom Provider Generates 355 Qualified Appointments", measure, { maxWidth: 680 });
+    expect(fit!.lines.length).toBeLessThanOrEqual(3);
+    expect(fit!.lines.every((l) => measure(l, fit!.size) <= 680)).toBe(true);
+    expect(fit!.lines.join(" ")).toBe("Telecom Provider Generates 355 Qualified Appointments");
+    // One size up would need a fourth line (or a line too wide).
+    const sizes = [84, 76, 68, 60, 54, 48, 44];
+    const bigger = sizes[sizes.indexOf(fit!.size) - 1];
+    if (bigger) expect(fitTitle("Telecom Provider Generates 355 Qualified Appointments", measure, { maxWidth: 680, sizes: [bigger] })).toBeNull();
+  });
+
+  it("gives up (null) when even the smallest size needs a fourth line", () => {
+    expect(fitTitle("word ".repeat(40).trim(), measure, { maxWidth: 300 })).toBeNull();
   });
 });
 
