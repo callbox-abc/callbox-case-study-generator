@@ -80,6 +80,17 @@ the saved copy. Rules in `lib/unbranded.ts` (one place for the import, editor, A
 - **Download PDF** prints exactly what is on screen (real, selectable text) without the editor controls.
 - **Send to CMS as draft** creates or updates a WordPress draft page under
   "Callbox Lead Generation Success Stories". It never publishes.
+- **Preview page** opens the case study as the **revamp page on callboxinc.com** in a new tab
+  (`/preview`), standalone: no WordPress, no website code. Toolbar: **Locked / Unlocked** (the gate as
+  visitors see it: open sections up to the channel table, its numbers masked under a fade, the
+  "Inside the full case study" list with hooks from the sheet's own data, the unlock form on the right,
+  client name, city and program growth held back) and **Desktop / Phone** (the page in a frame at that
+  width, so its own breakpoints apply). It follows the editor's edits live (the sheet goes through
+  `localStorage`, `lib/previewChannel.ts`); the Case Study of the Week card opens it for the saved
+  sheet (`/preview?key=recent:<campaign>`). The page's **Unlock** button switches to Unlocked; the form
+  sends nothing. `lib/pagePreview.ts` (what each view shows), `components/preview/CaseStudyPage.tsx`
+  (the look: the live sandbox's tokens, type, spacing and breakpoints, copied 2026-12-01 from
+  `/case-studies/preview/it-services-provider/`). When v0 changes the site, re-copy from the sandbox.
 
 ## Where the data comes from
 

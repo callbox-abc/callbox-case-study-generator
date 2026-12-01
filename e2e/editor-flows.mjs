@@ -794,9 +794,53 @@ export async function runEditorFlows({ cdp, appUrl, user, pass, cpuSlowdown = 1,
   })()`);
   s = await record("L1. the editor shows the SEO panel", { seo });
   check("the SEO panel is on screen with 4 fields (SEO title, meta description, focus keyword, URL slug), outside the PDF", seo.shown && seo.fields === 4 && !seo.inPdf && seo.noPrint, js(seo));
+  // Preview page: the button hands the open sheet to the preview tab (window.open stubbed).
+  await cdp.evaluate(`window.__opened = null; window.open = (u, n) => { window.__opened = [u, n]; return null; };`);
+  await click(/^Preview page$/);
+  const handoff = await cdp.evaluate(`({ opened: window.__opened, stored: !!JSON.parse(localStorage.getItem("csg:page-preview") || "null")?.sheet })`);
+  s = await record("L1b. Preview page hands the sheet to the preview tab", { handoff });
+  check("Preview page opens /preview?src=editor with the sheet in localStorage", handoff.opened?.[0] === "/preview?src=editor" && handoff.stored, js(handoff));
   await startOver();
   if (await dialogOpen()) await click(/Exit without saving/);
   await waitFor(onStart, "the start screen");
+
+  // The preview renders that sheet as the website page: locked hides the client, unlocked shows it.
+  await cdp.evaluate(`localStorage.setItem("csg:page-preview", JSON.stringify({ at: 1, sheet: {
+    clientName: "Preview Co", solutionLines: "IT services", country: "United States",
+    headline: "IT Provider Generates 52 Qualified Appointments Across the US", headlineHighlight: "52 Qualified Appointments",
+    heroStats: [{ value: "52", label: "Sales-qualified appointments" }],
+    facts: [{ label: "Headquarters", value: "Austin, Texas, United States" }],
+    situation: { heading: "Reaching IT buyers", body: ["The client needed senior buyers."] },
+    channels: { heading: "Where they came from", rows: [{ name: "LinkedIn", activity: "900 messages", appointments: 40 }, { name: "Voice", activity: "2,000 calls", appointments: 12 }] },
+    whatChanged: { heading: "A steady pipeline", outcomes: ["52 appointments in 9 months."] } } }))`);
+  const previewOf = async (view) => {
+    await cdp.send("Page.navigate", { url: new URL(`preview/frame?src=editor&view=${view}`, appUrl).href });
+    await waitFor(page(`document.body?.getAttribute("data-preview-ready") === "1"`), `the ${view} preview`);
+    return cdp.evaluate(`(() => {
+      const text = document.body.innerText;
+      return {
+        headline: document.querySelector("h1")?.textContent ?? "",
+        mark: document.querySelector(".csp-mark")?.textContent ?? "",
+        client: /Preview Co/i.test(text), city: /Austin/.test(text),
+        gate: /Read the full case study/.test(text), inside: /Inside the full case study/i.test(text),
+        sections: [...document.querySelectorAll(".csp-section")].map((x) => x.id),
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    })()`);
+  };
+  const locked = await previewOf("locked");
+  const unlocked = await previewOf("unlocked");
+  s = await record("L1c. the page preview, locked and unlocked", { locked, unlocked });
+  check(
+    "locked preview: headline with its highlight, gate form and Inside list, no client name or city, teaser stops at the channels",
+    locked.headline.includes("52 Qualified Appointments") && locked.mark === "52 Qualified Appointments" && locked.gate && locked.inside && !locked.client && !locked.city && locked.sections.join() === "situation,channels",
+    js(locked)
+  );
+  check(
+    "unlocked preview: every section, the client and city shown, no gate, no horizontal overflow",
+    unlocked.client && unlocked.city && !unlocked.gate && unlocked.sections.join() === "situation,channels,whatChanged" && !unlocked.overflow && !locked.overflow,
+    js(unlocked)
+  );
   await cdp.send("Page.navigate", { url: new URL("print?key=recent:111", appUrl).href });
   await waitFor(page(`document.body?.getAttribute('data-print-ready') === '1' || !!document.querySelector('[data-print-error]')`), "the print view");
   const printView = await cdp.evaluate(`({
