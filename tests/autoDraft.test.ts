@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leftEmpty } from "@/lib/caseStudyOfWeek";
-import { buildImageHtml, imageData, pickHighlight, titleHtml, titleIssue } from "@/lib/featuredImage";
+import { buildImageHtml, chartLabel, imageData, pickHighlight, titleHtml, titleIssue } from "@/lib/featuredImage";
 import { mergeNarrative, pendingFields } from "@/lib/narrative";
 import { normalizeRevamp, toYoastMeta } from "@/lib/revamp";
 import { sheetFromStored } from "@/lib/sheetFromImport";
@@ -132,6 +132,13 @@ describe("featured image data (every number from the sheet)", () => {
     ]);
   });
 
+  it("a running period labelled by its months shows as its quarter; a launch period keeps its months", () => {
+    expect(chartLabel("Oct–Nov 2026", true)).toBe("Q4 '26");
+    expect(chartLabel("December 2026", true)).toBe("Q4 '26");
+    expect(chartLabel("Q2 2026", true)).toBe("Q2 '26");
+    expect(chartLabel("Aug–Sep 2025", false)).toBe("Aug–Sep '25");
+  });
+
   it("a quarter still running is never gold, even when it has the most so far", () => {
     const s = r();
     s.progression.quarters[3] = { label: "Q2 2026", count: 130, note: "", isPeak: true, isPartial: true };
@@ -141,20 +148,23 @@ describe("featured image data (every number from the sheet)", () => {
   it("the gold badge is the appointments stat and the outline badge the top channel's share", () => {
     const d = imageData(r(), "T", "");
     expect(d.metric).toEqual({ value: "355", label: "Sales-qualified appointments" });
-    expect(d.stat).toBe("Voice: 300 of 355 appointments");
+    // One total on the image: channel-tracked appointments can add up to less than the gold badge.
+    expect(d.stat).toBe("Top channel: Voice · 300 appointments");
   });
 
   it("with one tracked channel, the outline badge is the market and length instead", () => {
     const one = r();
     one.channels.rows = [{ name: "Voice", activity: "y", appointments: 300 }];
-    expect(imageData(one, "T", "").stat).toBe("United States · 16 months so far");
+    expect(imageData(one, "T", "").stat).toBe("United States · 16 months");
   });
 
   it("the page has the title with its yellow phrase, no orphan word, and every bar value", () => {
     const d = imageData(r(), "Telecom Provider Generates 355 Qualified Appointments", "355 Qualified Appointments");
     const html = buildImageHtml(d, { archivo: "", mono: "", logo: "<svg></svg>" });
     expect(html).toContain('Telecom Provider Generates <span class="yellow">355 Qualified\u00a0Appointments</span>');
-    for (const v of ["60", "110", "95", "90", "Q4 &#39;25".replace("&#39;", "'"), "Voice: 300 of 355 appointments", "Sales-qualified appointments"]) expect(html).toContain(v);
+    for (const v of ["60", "110", "95", "90", "Q4 &#39;25".replace("&#39;", "'"), "Top channel: Voice · 300 appointments", "Sales-qualified appointments"]) expect(html).toContain(v);
+    // No blur effects on the chart (they rendered as bands on Vercel's Chrome).
+    expect(html).not.toMatch(/feGaussianBlur|filter="url\(#glow\)"/);
     expect(html).not.toMatch(/kestrel/i);
   });
 
@@ -182,6 +192,7 @@ describe("featured image title", () => {
     expect(titleIssue("China-Based Telecom Provider 355 Qualified Appointments", r())).toBe("no verb");
     expect(titleIssue("A Very Long Title That Keeps Going Well Past The Word Limit Here", r())).toBe("too long");
     expect(titleIssue("Chinese Telecom Generates 355 Qualified Appointments", r())).toBe("drops the client noun");
+    expect(titleIssue("China-Based Telecom Provider Generates 355 Appointments", r())).toBe("drops Qualified");
   });
 
   it("the yellow phrase: the AI's pick if it's in the title, else the sheet's highlight, else from the number on", () => {
