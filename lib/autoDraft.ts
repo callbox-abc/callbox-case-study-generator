@@ -18,14 +18,14 @@ import { leftEmpty, type AutoDraftPhase, type AutoDraftView } from "@/lib/caseSt
 import { draftNarrative } from "@/lib/draftNarrative";
 import { makeFeaturedImage } from "@/lib/featuredImage";
 import { renderSheetPdf } from "@/lib/pdf";
-import { attachDraft, getRecent, saveSheet } from "@/lib/recentClients";
+import { attachDraft, detachDraft, getRecent, saveSheet } from "@/lib/recentClients";
 import { recentKey } from "@/lib/recentKey";
 import { normalizeRevamp, pdfFileName, type RevampCaseStudy } from "@/lib/revamp";
 import { sheetFromStored } from "@/lib/sheetFromImport";
 import { createServiceClient } from "@/lib/supabase/server";
 import { readSnapshot, type TopClient } from "@/lib/topClients";
 import { findUnbackedNumbers, removeFindings } from "@/lib/truthCheck";
-import { deleteMedia, mediaExists, saveDraftPage, setFeaturedImage, uploadMedia, wpConfig } from "@/lib/wordpress";
+import { deleteMedia, mediaExists, pageDeleted, saveDraftPage, setFeaturedImage, uploadMedia, wpConfig } from "@/lib/wordpress";
 
 const TABLE = "app_cache";
 const stateKey = (cycle: string) => `case-study-of-the-week:draft:${cycle}`;
@@ -87,9 +87,21 @@ const view = (cycle: string, row: { status: string; state: State; updatedAt: str
   updatedAt: row.updatedAt,
 });
 
+// The card's view. A finished draft's WordPress page is checked each time: if someone deleted it in
+// wp-admin (gone or in the Trash), its link is dropped here and from Recently imported clients, and
+// the card says so; the next run creates a new draft. If WordPress can't be asked, nothing changes.
 export async function readAutoDraft(cycle: string): Promise<AutoDraftView | null> {
   const row = await load(cycle).catch(() => null);
-  return row ? view(cycle, row) : null;
+  if (!row) return null;
+  const st = row.state;
+  if (row.status === "done" && st.cmsDraft && st.leaseUntil < Date.now() && (await pageDeleted(st.cmsDraft.id)) === true) {
+    const gone = st.cmsDraft.id;
+    st.cmsDraft = null;
+    st.notes = [...st.notes.filter((n) => !/had been deleted|was deleted in WordPress/.test(n)), `WordPress draft #${gone} was deleted in WordPress. Use "Create a new draft" to make it again.`];
+    await save(cycle, st, "done").catch(() => {});
+    await detachDraft(st.key, gone).catch(() => {});
+  }
+  return view(cycle, { ...row, state: st });
 }
 
 // The week's pick, from the published snapshot.
