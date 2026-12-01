@@ -3,10 +3,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leftEmpty } from "@/lib/caseStudyOfWeek";
+import { illustrationPrompt, imageText } from "@/lib/featuredImage";
 import { mergeNarrative, pendingFields } from "@/lib/narrative";
 import { normalizeRevamp, toYoastMeta } from "@/lib/revamp";
 import { sheetFromStored } from "@/lib/sheetFromImport";
-import { pdfFieldValue, saveDraftPage, uploadMedia } from "@/lib/wordpress";
+import { deleteMedia, pdfFieldValue, saveDraftPage, setFeaturedImage, uploadMedia } from "@/lib/wordpress";
 import { sheet } from "./fixtures";
 
 const kestrel = () => sheet({ clientName: "Kestrel Dynamics" });
@@ -95,6 +96,38 @@ describe("leftEmpty", () => {
     expect(out).toEqual(expect.arrayContaining(["Headquarters", "Company size", "Client since", "Client quote", "Primary contact (no role in HubSpot)", "SEO title"]));
     expect(out).not.toContain("Client name");
     expect(out).not.toContain("Industry");
+  });
+});
+
+describe("featured image text and prompt", () => {
+  const r = () =>
+    normalizeRevamp({
+      clientName: "Kestrel Dynamics",
+      heroStats: [{ value: "41,200", label: "Calls placed" }, { value: "355", label: "Sales-qualified appointments" }],
+      facts: [
+        { label: "Industry", value: "Telecommunications" },
+        { label: "Period measured", value: "Aug 2025 to present (ongoing), 16 months so far" },
+        { label: "Market", value: "United States" },
+      ],
+      channels: { rows: [{ name: "LinkedIn", activity: "x", appointments: 55 }, { name: "Voice", activity: "y", appointments: 300 }] },
+    });
+
+  it("leads with the appointments stat, then the industry, market and length, all verbatim", () => {
+    expect(imageText(r())).toEqual({ value: "355", label: "Sales-qualified appointments", type: "Telecommunications", place: "United States · 16 months so far" });
+  });
+
+  it("an unbranded case study never shows the industry", () => {
+    const u = r();
+    u.unbranded = true;
+    expect(imageText(u).type).toBe("B2B company");
+    expect(illustrationPrompt(u)).not.toMatch(/telecommunications/i);
+  });
+
+  it("never names the client or a channel brand in the image prompt", () => {
+    const p = illustrationPrompt(r());
+    expect(p).not.toMatch(/kestrel|linkedin|voice|email/i);
+    expect(p).toMatch(/no text, letters, numbers/i);
+    expect(p).toMatch(/logos/i);
   });
 });
 
@@ -201,6 +234,23 @@ describe("saveDraftPage", () => {
   it("never touches a page that is no longer a draft", async () => {
     mockFetch(() => ({ json: { id: 101, status: "publish", parent: 9, acf: {} } }));
     await expect(saveDraftPage(drafted(), { pageId: 101 })).rejects.toThrow(/not a draft/);
+  });
+
+  it("Remake image sends only the featured image, never the case study fields", async () => {
+    const calls = mockFetch((c) => ({ json: c.method === "GET" ? { id: 101, status: "draft" } : { id: 101 } }));
+    await setFeaturedImage(101, 88);
+    expect(calls.at(-1)!.body).toEqual({ featured_media: 88 });
+  });
+
+  it("Remake image refuses a page that is no longer a draft", async () => {
+    mockFetch(() => ({ json: { id: 101, status: "publish" } }));
+    await expect(setFeaturedImage(101, 88)).rejects.toThrow(/not a draft/);
+  });
+
+  it("deletes a replaced image for good", async () => {
+    const calls = mockFetch(() => ({ json: { deleted: true } }));
+    expect(await deleteMedia(61)).toBe(true);
+    expect(calls[0]).toMatchObject({ method: "DELETE", url: "https://cms.example/wp-json/wp/v2/media/61?force=true" });
   });
 
   it("uploads media with the file name, then sets title, alt text and the page", async () => {

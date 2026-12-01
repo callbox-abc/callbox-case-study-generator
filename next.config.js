@@ -7,9 +7,13 @@ const nextConfig = {
   },
   // Server-side PDF (lib/pdf.ts): Chromium ships its own binary and must not be bundled.
   serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
-  // The featured image frame (lib/featuredImage.ts) reads the logo from disk on the server.
+  // The featured image (lib/featuredImage.tsx) reads the logo and brand fonts from disk on the server.
   outputFileTracingIncludes: {
-    "/api/**": ["./public/callbox-logo.svg"],
+    "/api/**": [
+      "./public/callbox-logo.svg",
+      "./node_modules/@fontsource/archivo/files/archivo-latin-{600,800}-normal.woff",
+      "./node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff",
+    ],
   },
 };
 

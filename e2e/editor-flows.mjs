@@ -666,6 +666,11 @@ export async function runEditorFlows({ cdp, appUrl, user, pass, cpuSlowdown = 1,
   );
   check("it lists the fields left empty for the team", /Left empty for the team.*Headquarters, Client quote/.test(drafted.text), drafted.text);
   check("the main button now opens the draft for review", drafted.button.includes("Review the draft"), js(drafted.button));
+  await click(/^Remake image$/);
+  await waitFor(sent(/featured\/draft/), "the remake request");
+  await waitFor(async () => !(await page(`[...document.querySelectorAll('button')].some(b => /Making a new image/.test(b.textContent))`)()), "the remake to finish");
+  s = await record("I5b. Remake image");
+  check("Remake image asks for a new image only", js(callsOf(s, /featured\/draft/).map((c) => c.action)) === js(["image"]), js(s.calls));
   await startOver();
   if (await dialogOpen()) await click(/Exit without saving/);
   await waitFor(onStart, "the start screen");

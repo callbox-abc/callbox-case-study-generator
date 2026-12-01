@@ -181,6 +181,29 @@ export async function saveDraftPage(
   };
 }
 
+// Sets only the featured image of a draft page: no other field is sent, so edits made in wp-admin
+// since the draft was created are kept.
+export async function setFeaturedImage(pageId: number, mediaId: number): Promise<void> {
+  const wp = requireWp();
+  const headers = { "Content-Type": "application/json", Authorization: wp.auth };
+  const check = await fetch(`${wp.base}/wp-json/wp/v2/pages/${pageId}?context=edit&_fields=id,status`, { headers });
+  if (!check.ok) throw new WpError(`Could not load page ${pageId} (HTTP ${check.status}).`);
+  const existing = await check.json();
+  if (existing.status !== "draft") throw new WpError(`Page ${pageId} is "${existing.status}", not a draft. Change the image in wp-admin instead.`, 409);
+  const res = await fetch(`${wp.base}/wp-json/wp/v2/pages/${pageId}`, { method: "POST", headers, body: JSON.stringify({ featured_media: mediaId }) });
+  if (!res.ok) {
+    const json: any = await res.json().catch(() => ({}));
+    throw new WpError(json?.message || `WordPress returned HTTP ${res.status}.`, 502, json?.code);
+  }
+}
+
+// Deletes a Media Library file for good (used for an image this app uploaded and then replaced).
+export async function deleteMedia(id: number): Promise<boolean> {
+  const wp = requireWp();
+  const res = await fetch(`${wp.base}/wp-json/wp/v2/media/${id}?force=true`, { method: "DELETE", headers: { Authorization: wp.auth } });
+  return res.ok;
+}
+
 export type MediaResult = { id: number; url: string };
 
 // Uploads a file to the Media Library. Files there are public at their URL, even while the page

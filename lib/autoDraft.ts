@@ -25,7 +25,7 @@ import { sheetFromStored } from "@/lib/sheetFromImport";
 import { createServiceClient } from "@/lib/supabase/server";
 import { readSnapshot, type TopClient } from "@/lib/topClients";
 import { findUnbackedNumbers, removeFindings } from "@/lib/truthCheck";
-import { saveDraftPage, uploadMedia, wpConfig } from "@/lib/wordpress";
+import { deleteMedia, saveDraftPage, setFeaturedImage, uploadMedia, wpConfig } from "@/lib/wordpress";
 
 const TABLE = "app_cache";
 const stateKey = (cycle: string) => `case-study-of-the-week:draft:${cycle}`;
@@ -134,6 +134,32 @@ export async function retryAutoDraft(cycle: string): Promise<boolean> {
   if (!row || row.status !== "failed") return false;
   await save(cycle, { ...row.state, tries: 0, error: null, leaseUntil: 0 }, "running");
   return true;
+}
+
+// "Remake image" on a finished draft: a new featured image from the saved sheet, set on the same
+// WordPress draft (only the image changes there), and the old image removed from the Media Library.
+export async function remakeImage(cycle: string): Promise<void> {
+  const row = await load(cycle);
+  if (!row || row.status !== "done" || !row.state.cmsDraft) throw new Error("There is no finished auto-draft this week to change the image of.");
+  const st = row.state;
+  if (st.leaseUntil > Date.now()) throw new Error("Another step is running.");
+  await save(cycle, { ...st, leaseUntil: Date.now() + LEASE_MS }, "done");
+  try {
+    const sheet = normalizeRevamp(st.sheet);
+    const img = await makeFeaturedImage(sheet);
+    const uploaded = await uploadMedia(img.bytes, `${pdfFileName(sheet)}-featured.webp`, "image/webp", { title: sheet.headline, altText: img.alt });
+    await setFeaturedImage(st.cmsDraft!.id, uploaded.id);
+    const old = st.image;
+    st.image = uploaded;
+    st.notes = st.notes.filter((n) => !n.startsWith("No featured image"));
+    // The old image was this app's own upload; once replaced, it's removed.
+    if (old && old.id !== uploaded.id && !(await deleteMedia(old.id).catch(() => false))) {
+      st.notes.push(`The old featured image (#${old.id}) could not be deleted from the Media Library; remove it by hand.`);
+    }
+  } finally {
+    st.leaseUntil = 0;
+    await save(cycle, st, "done");
+  }
 }
 
 /* ---------------------------------- phases ---------------------------------- */
