@@ -146,7 +146,8 @@ describe("pdfFieldValue (General asset field)", () => {
     expect(pdfFieldValue(false, pdf)).toEqual({ as: "attachment", value: 42 });
     expect(pdfFieldValue({ ID: 7 }, pdf)).toEqual({ as: "attachment", value: 42 });
   });
-  it("no field on the page: nothing sent", () => expect(pdfFieldValue(undefined, pdf)).toBeNull());
+  it("a field the API doesn't show is still sent the URL (cb_asset is a URL field)", () =>
+    expect(pdfFieldValue(undefined, pdf)).toEqual({ as: "url", value: pdf.url }));
 });
 
 /* ------------------------------- WordPress (mocked) ------------------------------- */
@@ -226,9 +227,14 @@ describe("saveDraftPage", () => {
   });
 
   it("reports asset-like keys when the page has no such field", async () => {
-    mockFetch((c) => (c.method === "GET" ? { json: { id: 101, status: "draft", parent: 9, acf: { cbasset_pdf: "" } } } : { json: { id: 101, status: "draft", acf: c.body.acf } }));
+    mockFetch((c) => {
+      if (c.method === "GET") return { json: { id: 101, status: "draft", parent: 9, acf: { cbasset_pdf: "" } } };
+      const { cb_asset: _ignored, ...kept } = c.body.acf; // WordPress drops a field it doesn't expose
+      return { json: { id: 101, status: "draft", acf: kept } };
+    });
     const res = await saveDraftPage(drafted(), { pageId: 101, pdf: { id: 42, url: "u" } });
-    expect(res.pdfField).toMatchObject({ stored: false, as: null, assetLikeKeys: ["cbasset_pdf"] });
+    // Sent anyway; WordPress ignores it, so it's reported as not stored with the look-alike keys.
+    expect(res.pdfField).toMatchObject({ stored: false, as: "url", assetLikeKeys: ["cbasset_pdf"] });
   });
 
   it("never touches a page that is no longer a draft", async () => {

@@ -166,8 +166,9 @@ of the Week).
 - Install `wordpress/callbox-case-study-rest-meta.php` as a must-use plugin (`wp-content/mu-plugins/`).
   It lets the REST API write the three Yoast fields on pages. Without it the draft is still created and
   the card says the SEO fields were not stored.
-- The **General** field group (with the asset field) must show on pages using the revamp template
-  (its location rules), so the REST API can write it.
+- The **General** field group holds the PDF link field (**Asset URL**, `cb_asset`, URL type). For the
+  REST API to write it, the group needs **Settings > Show in REST API** on (ACF's default is off), and
+  its location rules must include pages using the revamp template.
 - The `MAIN_CLIENT_USERNAME` user needs `upload_files` (Editor or Administrator) for Media Library uploads.
 
 ### Schedules (`vercel.json`)

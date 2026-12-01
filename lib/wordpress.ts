@@ -82,12 +82,14 @@ export type DraftPageResult = {
 
 // How the PDF goes into the asset field, from what the field holds now: a text or URL field reads
 // as a string (send the Media Library URL); a File field reads as false, an id or an object (send
-// the attachment id). null when the page has no such field.
-export function pdfFieldValue(current: unknown, pdf: { id: number; url: string }): { as: "url" | "attachment"; value: string | number } | null {
-  if (current === undefined) return null;
-  // null (an empty field of either kind) is tried as a URL first; saveDraftPage retries with the
-  // attachment id when WordPress rejects it.
-  return typeof current === "string" || current === null ? { as: "url", value: pdf.url } : { as: "attachment", value: pdf.id };
+// the attachment id).
+export function pdfFieldValue(current: unknown, pdf: { id: number; url: string }): { as: "url" | "attachment"; value: string | number } {
+  // cb_asset is a URL field (confirmed in wp-admin, 2026-12-01). A field the page doesn't show over
+  // REST (undefined) or an empty one (null) is sent the URL; saveDraftPage reports whether it stuck,
+  // and retries with the attachment id if WordPress rejects a URL (a File field).
+  return typeof current === "string" || current === null || current === undefined
+    ? { as: "url", value: pdf.url }
+    : { as: "attachment", value: pdf.id };
 }
 
 // Creates (or updates, while still a draft) the case study page with its ACF fields, Yoast SEO
