@@ -15,7 +15,8 @@
 // is applied without the campaign code, and saved copies are the client's unbranded ones.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EMPTY_REVAMP, MAX_FACTS, applyImportedFacts, mergeFacts, type RevampCaseStudy } from "@/lib/revamp";
+import { EMPTY_REVAMP, MAX_FACTS, mergeFacts, type RevampCaseStudy } from "@/lib/revamp";
+import { applyCampaignPatch, applyHubspotProfile } from "@/lib/sheetFromImport";
 import type { StoredImport, TopClient } from "@/lib/topClients";
 import type { RecentClient } from "@/lib/recentClients";
 import { recentKey } from "@/lib/recentKey";
@@ -135,22 +136,6 @@ async function pullCampaign(c: Campaign, opts: { start: string; fallbackStart: s
   opts.onProgress("Building the data sections…");
   const built = await cbPost({ step: "build", campaign: c, windows, perWindow, progression, lists });
   return { ...built, startSource: plan.startSource as "override" | "code" | "hubspot" };
-}
-
-function applyCampaignPatch(d: RevampCaseStudy, p: any) {
-  d.heroStats = p.heroStats;
-  applyImportedFacts(d, p.facts);
-  d.channels.rows = p.channels.rows;
-  d.progression.quarters = p.progression.quarters.map((nq: any) => {
-    const old = d.progression.quarters.find((oq) => oq.label === nq.label);
-    return { ...nq, note: old?.note || nq.note };
-  });
-  d.progression.chartTitle = d.progression.chartTitle || p.progression.chartTitle;
-  d.progression.chartMeta = p.progression.chartMeta;
-  d.funnel.stages = p.funnel.stages;
-  if (p.howItRan.roles.length) d.howItRan.roles = p.howItRan.roles;
-  d.howItRan.rolesFootnote = d.howItRan.rolesFootnote || p.howItRan.rolesFootnote;
-  d.methodologyNote = d.methodologyNote || p.methodologyNote;
 }
 
 function Column({ title, hint, error, empty, children }: { title: string; hint: string; error?: string; empty: boolean; children: React.ReactNode }) {
@@ -403,21 +388,7 @@ export default function DataImport({
         profUsed = prof;
         const now = sheetRef.current;
         mergeLocal(prof.facts);
-        up((d) => {
-          applyImportedFacts(d, prof.facts);
-          if (!d.clientName.trim() && prof.company.name) d.clientName = prof.company.name;
-          if (!d.country.trim() && prof.company.country) d.country = prof.company.country;
-          if (!d.solutionLines.trim() && prof.company.solutionLines) d.solutionLines = prof.company.solutionLines;
-          const pc = prof.primaryContact;
-          if (pc) {
-            if (!d.primaryContact.role.trim()) d.primaryContact.role = pc.role;
-            if (!d.primaryContact.eyebrow.trim()) d.primaryContact.eyebrow = "Callbox works with";
-          }
-          // The client's CRM is AI context only (Where it goes next), never a shown fact.
-          const extra = (d.internal?.extraFacts || []).filter((f) => f.label.trim().toLowerCase() !== "crm in use");
-          if (prof.company.crm) extra.push({ label: "CRM in use", value: prof.company.crm });
-          d.internal = { extraFacts: extra, leadSource: pc?.leadSource || "" };
-        });
+        up((d) => applyHubspotProfile(d, prof));
         firstWon = prof.relationship?.firstWon ?? null;
         const kept: string[] = [];
         if (now.clientName.trim() && prof.company.name && now.clientName.trim() !== prof.company.name) kept.push(`client name (HubSpot says ${prof.company.name})`);

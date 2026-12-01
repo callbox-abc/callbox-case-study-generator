@@ -136,6 +136,24 @@ const TOP_SNAPSHOT = {
   ],
 };
 
+// The Case Study of the Week auto-draft, as /api/featured/draft returns it when done.
+const AUTO_DRAFT_DONE = {
+  cycle: "2026-11-16",
+  clientAccountId: 888,
+  status: "done",
+  phase: "done",
+  key: "recent:888",
+  cmsDraft: { id: 321, editLink: "https://cms.example/wp-admin/post.php?post=321&action=edit" },
+  image: { id: 61, url: "https://cms.example/wp-content/uploads/CS_Star-featured.webp" },
+  pdf: { id: 62, url: "https://cms.example/wp-content/uploads/CS_Star.pdf" },
+  leftEmpty: ["Headquarters", "Client quote"],
+  notes: ["AI drafted 24 fields with gemini-3.1-pro-preview."],
+  error: null,
+  updatedAt: "2026-11-16T00:30:00Z",
+};
+
+let autoDraftDone = false;
+
 // The search box's dropdown: 12 made-up active clients (HubSpot Lead Status "Active Client").
 const ACTIVE = ["Alpha Analytics", "Bravo Health", "Charlie Cloud", "Delta Freight", "Echo Labs", "Foxtrot Finance", "Golf Media", "Hotel Logistics", "India Robotics", "Juliet Retail", "Kilo Systems", "Lima Energy"].map(
   (name, i) => ({ companyId: String(9900 + i), name, domain: `${name.split(" ")[0].toLowerCase()}.example`, location: "Austin, Texas, United States", deals: i + 1, firstDeal: "2025-01" })
@@ -151,7 +169,14 @@ function mockApi(url, method, body, calls) {
   const step = u.searchParams.get("step");
   const b = body ? JSON.parse(body) : null;
   const log = (detail) => calls.push({ method, path: p + (step ? `?step=${step}` : ""), ...detail });
-  if (p === "/api/top-clients") return { snapshot: TOP_SNAPSHOT, job: null };
+  // Once "Draft it now" ran, the snapshot reports the finished draft (as the server would).
+  // Once "Draft it now" ran, the snapshot reports the finished draft (as the server would).
+  if (p === "/api/top-clients") return { snapshot: TOP_SNAPSHOT, job: null, autoDraft: autoDraftDone ? AUTO_DRAFT_DONE : null };
+  if (p === "/api/featured/draft") {
+    log({ action: b?.action });
+    autoDraftDone = true;
+    return { step: { done: true, phase: "done" }, autoDraft: AUTO_DRAFT_DONE };
+  }
   if (p === "/api/hubspot" && b?.step === "active") {
     log({ step: "active" });
     return { clients: ACTIVE, refreshedAt: "2026-11-23T00:00:00Z" };
@@ -164,7 +189,10 @@ function mockApi(url, method, body, calls) {
     log({ q: u.searchParams.get("q") });
     return { campaigns: [] };
   }
-  if (p === "/api/recent-clients" && method === "GET") return u.searchParams.get("key") ? { entry: null } : { recent: RECENT };
+  if (p === "/api/recent-clients" && method === "GET") {
+    const key = u.searchParams.get("key");
+    return key ? { entry: RECENT.find((r) => r.key === key) ?? null } : { recent: RECENT };
+  }
   // Unbranded requests also log whether they carry any of Delta's details.
   const unb = (sheet) => (sheet?.unbranded ? { unbranded: true, leaks: deltaLeaks(sheet) } : {});
   if (p === "/api/recent-clients" && step === "sheet") {
@@ -616,6 +644,33 @@ export async function runEditorFlows({ cdp, appUrl, user, pass, cpuSlowdown = 1,
   await waitFor(onStart, "the start screen");
   await record("I4. back on the start screen");
 
+  /* ---------------- I5. Case Study of the Week: Draft it now ---------------- */
+  await fromImport();
+  await waitFor(shows(/Not auto-drafted yet/), "the auto-draft state on the card");
+  await click(/^Draft it now$/);
+  await waitFor(shows(/Auto-drafted/), "the auto-draft to finish");
+  const drafted = await cdp.evaluate(`(() => {
+    const sec = document.querySelector('section[aria-label="Case Study of the Week"]');
+    return {
+      text: sec?.innerText ?? "",
+      links: [...(sec?.querySelectorAll('a') ?? [])].map(a => a.textContent.trim() + " -> " + a.getAttribute('href')),
+      button: [...(sec?.querySelectorAll('button') ?? [])].map(b => b.textContent.trim()),
+    };
+  })()`);
+  s = await record("I5. Draft it now: the card shows the WordPress draft", { drafted });
+  check("Draft it now starts the auto-draft once", callsOf(s, /featured\/draft/).length === 1 && callsOf(s, /featured\/draft/)[0].action === "start", js(s.calls));
+  check(
+    "the card links the WordPress draft, featured image and PDF",
+    drafted.links.some((l) => /WordPress draft #321 -> .*post=321/.test(l)) && drafted.links.some((l) => /Featured image/.test(l)) && drafted.links.some((l) => /^PDF -> .*CS_Star\.pdf/.test(l)),
+    js(drafted.links)
+  );
+  check("it lists the fields left empty for the team", /Left empty for the team.*Headquarters, Client quote/.test(drafted.text), drafted.text);
+  check("the main button now opens the draft for review", drafted.button.includes("Review the draft"), js(drafted.button));
+  await startOver();
+  if (await dialogOpen()) await click(/Exit without saving/);
+  await waitFor(onStart, "the start screen");
+  await record("I6. back on the start screen");
+
   /* ---------------- J. unbranded: the campaign's numbers, no client details ---------------- */
   // Everything the sheet shows or holds (its text and every field's value), not the import panel.
   const sheetText = page(`(() => {
@@ -723,6 +778,31 @@ export async function runEditorFlows({ cdp, appUrl, user, pass, cpuSlowdown = 1,
   if (await dialogOpen()) await click(/Exit without saving/);
   await waitFor(onStart, "the start screen");
   await record("K5. back on the start screen");
+
+  /* ---------------- L. SEO panel and the print view used for the server PDF ---------------- */
+  await click(/Start with a blank/);
+  await waitFor(inEditor, "the editor");
+  const seo = await cdp.evaluate(`(() => {
+    const sec = document.querySelector('section[aria-label="SEO"]');
+    const pdf = document.querySelector('.pdf-page');
+    return { shown: !!sec, inPdf: !!(sec && pdf && pdf.contains(sec)), noPrint: !!sec?.classList.contains('no-print'), fields: sec ? sec.querySelectorAll('input, textarea').length : 0 };
+  })()`);
+  s = await record("L1. the editor shows the SEO panel", { seo });
+  check("the SEO panel is on screen with 3 fields, outside the PDF", seo.shown && seo.fields === 3 && !seo.inPdf && seo.noPrint, js(seo));
+  await startOver();
+  if (await dialogOpen()) await click(/Exit without saving/);
+  await waitFor(onStart, "the start screen");
+  await cdp.send("Page.navigate", { url: new URL("print?key=recent:111", appUrl).href });
+  await waitFor(page(`document.body?.getAttribute('data-print-ready') === '1' || !!document.querySelector('[data-print-error]')`), "the print view");
+  const printView = await cdp.evaluate(`({
+    ready: document.body.getAttribute('data-print-ready'),
+    sheet: !!document.querySelector('.pdf-page'),
+    // Editable fields don't show in innerText: read their values (the headline is a field).
+    headline: [...document.querySelectorAll('.pdf-page textarea, .pdf-page input')].some(e => /Acme Saved Headline/.test(e.value)),
+    error: document.querySelector('[data-print-error]')?.innerText ?? null,
+  })`);
+  s = await record("L2. the print view renders a saved sheet", { printView });
+  check("the print view shows the saved sheet and signals it is ready", printView.ready === "1" && printView.sheet && printView.headline && !printView.error, js(printView));
 
   check("no requests to unmocked APIs", !steps.some((st) => st.calls.some((c) => c.unmocked)));
   check("no errors in the page", errors.length === 0, errors.join(" | "));

@@ -11,6 +11,7 @@ import { EditorStyles } from "@/components/editor/EditorStyles";
 import { EditorToolbar } from "@/components/editor/EditorToolbar";
 import { SavePrompt } from "@/components/editor/SavePrompt";
 import { SheetFooter } from "@/components/editor/SheetFooter";
+import { SeoPanel } from "@/components/editor/SeoPanel";
 import { MappingScreen, StartScreen } from "@/components/editor/StartScreen";
 import { A4_W, BG, MUTED, TEXT } from "@/components/editor/theme";
 import { useCaseStudyEditor } from "@/hooks/useCaseStudyEditor";
@@ -122,6 +123,7 @@ export default function Page() {
             <SheetFooter />
           </div>
           {/* Inside the sheet's column (.app-shell is a flex row), outside .pdf-page. */}
+          <SeoPanel r={ed.cs} up={ed.up} pending={ed.pending} />
           <DevKeynote />
         </div>
       </div>

@@ -29,7 +29,13 @@ export type NarrativeDraft = {
   headingBackups?: Partial<Record<SectionKey, string>>;
   // A second headline under the same rules, used when the main one fails the checks.
   headlineBackup?: string;
+  seo?: { title?: string; metaDescription?: string; focusKeyword?: string };
 };
+
+// Yoast SEO limits: longer titles and descriptions are cut off in search results.
+export const SEO_TITLE_MAX = 60;
+export const SEO_META_MIN = 110;
+export const SEO_META_MAX = 160;
 
 type SectionKey = "situation" | "channels" | "primaryContact" | "howItRan" | "progression" | "funnel" | "whatChanged" | "whereNext";
 
@@ -46,7 +52,8 @@ export const NARRATIVE_SHAPE = `{
   "whereNext": {"heading": string, "intro": string, "recommendations": [{"title": string, "body": string}]},
   "headlineBackup": string,
   "headingBackups": {"situation": string, "channels": string, "primaryContact": string, "howItRan": string,
-    "progression": string, "funnel": string, "whatChanged": string, "whereNext": string}
+    "progression": string, "funnel": string, "whatChanged": string, "whereNext": string},
+  "seo": {"title": string, "metaDescription": string, "focusKeyword": string}
 }`;
 
 // Pre-computed, data-backed insights so the model leads with the sharpest facts instead of
@@ -581,6 +588,29 @@ export function mergeNarrative(r: RevampCaseStudy, draft: NarrativeDraft) {
     next.whereNext.footnote = "This section is a Callbox recommendation, not a result the client has reported.";
   }
 
+  // SEO (Yoast): same number guard, never the client's name, within search-result lengths.
+  const SEO = draft.seo || {};
+  const seoIssue = (t: string, max: number, min = 0): string =>
+    namesClient(t, r.clientName, industry) ? "names the client" : t.length > max ? `longer than ${max} characters` : t.length < min ? `shorter than ${min} characters` : "";
+  const seoText = (v: unknown, max: number, min = 0): string => {
+    const t = g(v).replace(/\s+/g, " ").trim();
+    if (!t) return "";
+    const issue = seoIssue(t, max, min);
+    if (issue) {
+      noteDrop(dropped, t, `SEO: ${issue}`);
+      return "";
+    }
+    return t;
+  };
+  set("SEO title", next.seo.title, seoText(SEO.title, SEO_TITLE_MAX).replace(/[\s.]+$/, ""), (v) => (next.seo.title = v));
+  set("Meta description", next.seo.metaDescription, seoText(SEO.metaDescription, SEO_META_MAX, SEO_META_MIN), (v) => (next.seo.metaDescription = v));
+  // A focus keyword is a search phrase: lowercase, no numbers, 2 to 5 words.
+  const kw = String(SEO.focusKeyword ?? "").toLowerCase().replace(/[^a-z\s-]/g, " ").replace(/\s+/g, " ").trim();
+  const kwWords = kw ? kw.split(" ").length : 0;
+  const kwOk = kwWords >= 2 && kwWords <= 5 && !namesClient(kw, r.clientName, industry);
+  if (kw && !kwOk) noteDrop(dropped, kw, "SEO: focus keyword must be 2 to 5 words and never the client's name");
+  set("Focus keyword", next.seo.focusKeyword, kwOk ? kw : "", (v) => (next.seo.focusKeyword = v));
+
   return { next, drafted, droppedSentences: dropped.n, droppedDetails: dropped.items ?? [] };
 }
 
@@ -626,6 +656,9 @@ export function pendingFields(r: RevampCaseStudy): Set<string> {
   want("whereNext.heading", r.whereNext.heading);
   want("whereNext.intro", r.whereNext.intro);
   want("whereNext.recommendations", r.whereNext.recommendations);
+  want("seo.title", r.seo.title);
+  want("seo.metaDescription", r.seo.metaDescription);
+  want("seo.focusKeyword", r.seo.focusKeyword);
   return keys;
 }
 

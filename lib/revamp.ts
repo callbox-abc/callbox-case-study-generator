@@ -64,6 +64,8 @@ export type RevampCaseStudy = {
   whereNext: { heading: string; intro: string; recommendations: TitledItem[]; footnote: string };
   methodologyNote: string;
   gate: { enabled: boolean; teaserUntil: "situation" | "channels" | "primaryContact"; formIndustryLabel: string };
+  // Yoast SEO fields of the WordPress page (sent as post meta, not ACF). Never printed.
+  seo: { title: string; metaDescription: string; focusKeyword: string };
   // Import context for the AI drafter only: never rendered, never sent to the CMS.
   internal: { leadSource: string; extraFacts: { label: string; value: string }[] };
 };
@@ -179,6 +181,7 @@ export function normalizeRevamp(p: any): RevampCaseStudy {
     },
     methodologyNote: s(p.methodologyNote),
     gate: { enabled: true, teaserUntil: "channels", formIndustryLabel: s(p.gate?.formIndustryLabel) },
+    seo: { title: s(p.seo?.title), metaDescription: s(p.seo?.metaDescription), focusKeyword: s(p.seo?.focusKeyword) },
     internal: {
       leadSource: s(p.internal?.leadSource),
       extraFacts: arr(p.internal?.extraFacts, (x) => ({ label: s(x?.label), value: s(x?.value) }), (x) => Boolean(x.label && x.value)).slice(0, 12),
@@ -267,6 +270,23 @@ export function toAcfPayload(sheet: RevampCaseStudy) {
       form_industry_label: r.gate.formIndustryLabel,
     },
   };
+}
+
+// Yoast SEO post meta for the WordPress page. Needs the mu-plugin in
+// wordpress/callbox-case-study-rest-meta.php on the CMS (Yoast keeps these keys out of
+// the REST API by default). Empty values are left out so a hand-set Yoast field is never cleared.
+export const YOAST_META_KEYS = {
+  title: "_yoast_wpseo_title",
+  metaDescription: "_yoast_wpseo_metadesc",
+  focusKeyword: "_yoast_wpseo_focuskw",
+} as const;
+export function toYoastMeta(sheet: RevampCaseStudy): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of Object.keys(YOAST_META_KEYS) as (keyof typeof YOAST_META_KEYS)[]) {
+    const v = sheet.seo[k].trim();
+    if (v) out[YOAST_META_KEYS[k]] = v;
+  }
+  return out;
 }
 
 export const EMPTY_REVAMP: RevampCaseStudy = normalizeRevamp({});
