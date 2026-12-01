@@ -160,12 +160,16 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
    text or URL field gets the file's URL, a File field the attachment. The REST field name defaults to
    `cb_asset` (`WP_PDF_ACF_FIELD` overrides it); if the page doesn't take it, the card lists the
    page's asset-like ACF keys.
-5. **email**: once the draft is done, the team gets one email through [Resend](https://resend.com)
-   (`lib/notifyEmail.ts`): the title, the dek as a short description, the featured image and a
-   **Review in WordPress** button (the page's wp-admin edit link). Sent once per week (`emailedAt`); a
-   run again or a remade image doesn't resend it. **Send email** on the card sends it now (again).
-   Without `RESEND_API_KEY` or `NOTIFY_EMAIL_TO` nothing is sent and the card says so; a failed email
-   never fails the draft.
+5. **email**: once the draft is done, the team gets one email (`lib/notifyEmail.ts`): the title, the
+   dek as a short description, the featured image and a **Review in WordPress** button (the page's
+   wp-admin edit link). **WordPress sends it**: the mu-plugin (1.1.0) adds
+   `POST /wp-json/callbox/v1/notify`, which uses the CMS's own mailer (`wp_mail`) with the same
+   Application Password as Send to CMS, so there is no email service or DNS to set up. It only sends
+   to @callboxinc.com addresses, at most 20 an hour. (Resend is still supported with
+   `NOTIFY_EMAIL_VIA=resend`, but needs DNS records in Cloudflare.) Sent once per week (`emailedAt`);
+   a run again or a remade image doesn't resend it. **Send email** on the card sends it now (again).
+   Without `NOTIFY_EMAIL_TO` nothing is sent and the card says so; a failed email never fails the
+   draft.
 
 **No guessing**: fields no data backs (client quote, missing client facts, the primary contact without a
 HubSpot role, anything the checks removed) stay empty and are listed on the card under "Left empty for
@@ -190,7 +194,8 @@ of the Week).
 
 - Install `wordpress/callbox-case-study-rest-meta.php` as a must-use plugin (`wp-content/mu-plugins/`).
   It lets the REST API write the three Yoast fields on pages. Without it the draft is still created and
-  the card says the SEO fields were not stored.
+  the card says the SEO fields were not stored. Version 1.1.0 also adds the email endpoint that sends the
+  "draft is ready" email; re-upload the file over the old one when it changes.
 - The **General** field group holds the PDF link field (**Asset URL**, `cb_asset`, URL type). For the
   REST API to write it, the group needs **Settings > Show in REST API** on (ACF's default is off), and
   its location rules must include pages using the revamp template.
@@ -275,7 +280,7 @@ lib/draftNarrative.ts              AI drafting prompt and model calls (editor an
 lib/wordpress.ts                   WordPress draft pages and Media Library uploads
 lib/featuredImage.ts / lib/pdf.ts  Featured image (Gemini + frame) and server-side PDF (headless Chrome)
 app/print                          Print view of a saved sheet, for the server-side PDF
-wordpress/                         mu-plugin for the CMS: Yoast SEO fields over REST
+wordpress/                         mu-plugin for the CMS: Yoast SEO fields over REST, "draft is ready" email endpoint
 lib/recentClients.ts               Shared recent imports and saved sheets
 lib/templateSchema.ts              Word template fields (drives the .docx and its reader)
 lib/templateParse.ts               Reads a filled template word for word (no AI)
@@ -305,8 +310,8 @@ Never commit real values; `.env.example` lists them all.
 | `MAINSITE_URL`, `MAIN_CLIENT_USERNAME`, `MAIN_CLIENT_PASSWORD` | Send to CMS (WordPress Application Password) |
 | `WP_REVAMP_TEMPLATE`, `WP_CASE_STUDY_PARENT_ID` | Optional CMS overrides (template file, parent page id) |
 | `WP_PDF_ACF_FIELD` | Optional: REST name of the General asset field for the PDF (default `cb_asset`) |
-| `RESEND_API_KEY`, `NOTIFY_EMAIL_TO` | "Draft is ready" email: Resend API key, and the recipients (comma-separated) |
-| `NOTIFY_EMAIL_FROM` | Optional: sender on a domain verified in Resend, e.g. `Callbox Case Studies <case-studies@mail.callboxinc.com>`. Default: Resend's test sender, which only delivers to the Resend account's own address |
+| `NOTIFY_EMAIL_TO` | "Draft is ready" email recipients, comma-separated (@callboxinc.com only). Sent by WordPress (mu-plugin 1.1.0) |
+| `NOTIFY_EMAIL_VIA`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | Optional: `NOTIFY_EMAIL_VIA=resend` sends through Resend instead, with its API key and a sender on a domain verified in Resend (needs DNS records) |
 | `CHROME_PATH` | Local only: Chrome for the server-side PDF if it isn't found (Vercel uses `@sparticuz/chromium`) |
 | `NEXT_PUBLIC_BRANDICONS_KEY` | Logos. Public by design: each key works only on its registered domain (one for production, one for `localhost`) |
 
