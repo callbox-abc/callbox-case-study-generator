@@ -1,14 +1,21 @@
 // Email to the team when the Case Study of the Week draft is ready in WordPress (James,
 // 2026-12-01): the title, a short description and the link to edit it in the CMS. Sent once per
-// week through Resend (https://resend.com, REST API, no package).
+// week.
+//
+// Sent by WordPress by default: the mu-plugin (wordpress/callbox-case-study-rest-meta.php, 1.1.0)
+// adds POST /wp-json/callbox/v1/notify, which sends it with the CMS's own mailer (wp_mail), using
+// the same Application Password as Send to CMS. No email service or DNS setup (Resend needed DNS
+// records in Cloudflare). The endpoint only sends to @callboxinc.com addresses.
 //
 // Vercel variables:
-//   RESEND_API_KEY     the Resend API key (re_...)
-//   NOTIFY_EMAIL_TO    recipients, comma-separated
-//   NOTIFY_EMAIL_FROM  sender, e.g. "Callbox Case Studies <case-studies@mail.callboxinc.com>" on a
-//                      domain verified in Resend. Default: Resend's test sender, which only
-//                      delivers to the Resend account owner's own address.
-// Without the key or the recipients nothing is sent, and the card says so.
+//   NOTIFY_EMAIL_TO    recipients, comma-separated (@callboxinc.com)
+//   NOTIFY_EMAIL_VIA   optional: "resend" to send through Resend instead (https://resend.com), with
+//                      RESEND_API_KEY and NOTIFY_EMAIL_FROM (a sender on a domain verified in
+//                      Resend; default: Resend's test sender, which only delivers to the Resend
+//                      account owner's own address)
+// Without the recipients (or, for WordPress, the CMS login) nothing is sent, and the card says so.
+
+import { wpConfig } from "@/lib/wordpress";
 
 const INK = "#0E0E0E";
 const PAPER = "#F4F2EC";
@@ -110,11 +117,33 @@ export function buildDraftEmail(d: DraftEmail): { subject: string; html: string;
 // Sends the draft email. Resolves to the recipients it went to; throws with a readable reason.
 // Sent once per week: the auto-draft records when (emailedAt).
 export async function sendDraftEmail(d: DraftEmail): Promise<string[]> {
-  const key = process.env.RESEND_API_KEY;
   const to = notifyRecipients();
-  if (!key) throw new Error("RESEND_API_KEY is not set in Vercel.");
   if (!to.length) throw new Error("NOTIFY_EMAIL_TO is not set in Vercel.");
-  const { subject, html, text } = buildDraftEmail(d);
+  const email = buildDraftEmail(d);
+  return (process.env.NOTIFY_EMAIL_VIA || "").trim().toLowerCase() === "resend" ? viaResend(to, email) : viaWordPress(to, email);
+}
+
+type Built = ReturnType<typeof buildDraftEmail>;
+
+async function viaWordPress(to: string[], { subject, html, text }: Built): Promise<string[]> {
+  const wp = wpConfig();
+  if (!wp) throw new Error("WordPress is not configured (MAINSITE_URL, MAIN_CLIENT_USERNAME, MAIN_CLIENT_PASSWORD).");
+  const res = await fetch(`${wp.base}/wp-json/callbox/v1/notify`, {
+    method: "POST",
+    headers: { Authorization: wp.auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ to, subject, html, text, from_name: "Callbox Case Studies" }),
+  });
+  const j: any = await res.json().catch(() => ({}));
+  if (res.status === 404 && j?.code === "rest_no_route") {
+    throw new Error("The CMS has no email endpoint yet: upload the updated mu-plugin (wordpress/callbox-case-study-rest-meta.php, version 1.1.0) to wp-content/mu-plugins/.");
+  }
+  if (!res.ok || !j?.sent) throw new Error(`WordPress ${res.status}: ${String(j?.message || res.statusText).slice(0, 200)}`);
+  return Array.isArray(j.to) ? j.to.map(String) : to;
+}
+
+async function viaResend(to: string[], { subject, html, text }: Built): Promise<string[]> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) throw new Error("RESEND_API_KEY is not set in Vercel.");
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json"},
