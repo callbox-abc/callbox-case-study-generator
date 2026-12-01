@@ -2,7 +2,8 @@
 
 // The sticky toolbar above the sheet.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { previewUrl, writePreview } from "@/lib/previewChannel";
 import { FileText } from "lucide-react";
 import { copyText } from "@/lib/types";
 import { revampPlainText, type RevampCaseStudy } from "@/lib/revamp";
@@ -45,6 +46,18 @@ export function EditorToolbar({
   exportBlocked?: string;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
+  // Once the page preview is open, every edit is handed to it (debounced): it follows live.
+  const previewOpen = useRef(false);
+  useEffect(() => {
+    if (!previewOpen.current) return;
+    const id = setTimeout(() => writePreview(cs), 300);
+    return () => clearTimeout(id);
+  }, [cs]);
+  const openPreview = () => {
+    previewOpen.current = true;
+    writePreview(cs);
+    window.open(previewUrl(), "csg-page-preview");
+  };
   return (
     <div
       className="app-toolbar"
@@ -103,6 +116,13 @@ export function EditorToolbar({
         )}
         <button onClick={() => copyText(revampPlainText(cs), setCopied, "cpAll")} style={{ ...btnGhost, padding: "8px 16px", fontSize: 12 }}>
           {copied === "cpAll" ? "✓ Copied" : "Copy text"}
+        </button>
+        <button
+          onClick={openPreview}
+          title="The case study as the revamp page on callboxinc.com (Locked / Unlocked, Desktop / Phone), in a new tab that follows your edits"
+          style={{ ...btnGhost, padding: "8px 16px", fontSize: 12 }}
+        >
+          Preview page
         </button>
         <button onClick={onToggleImport} style={{ ...btnGhost, padding: "8px 16px", fontSize: 12 }}>
           {showImport ? "Hide import" : "Import data"}

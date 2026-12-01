@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Globe, Star } from "lucide-react";
 import type { JobStatus, TopClient, TopClientsSnapshot } from "@/lib/topClients";
 import { basisLine, type AutoDraftView, type FeaturedBasis } from "@/lib/caseStudyOfWeek";
+import { previewUrl } from "@/lib/previewChannel";
 import type { RecentClient } from "@/lib/recentClients";
 
 const LOGO_KEY = process.env.NEXT_PUBLIC_BRANDICONS_KEY || "";
@@ -245,6 +246,9 @@ function AutoDraftStatus({
             {busy && busyAction === "image" ? "Making a new image…" : "Remake image"}
           </button>
         )}
+        <a style={{ ...smallBtn, textDecoration: "none", display: "inline-flex", alignItems: "center" }} href={previewUrl(d.key)} target="_blank" rel="noreferrer" title="The drafted case study as the revamp page on callboxinc.com">
+          Preview page
+        </a>
         {d.cmsDraft && (
           <button style={smallBtn} disabled={busy} onClick={() => onRun("email")} title="Emails the team the title, a short description and the WordPress edit link">
             {busy && busyAction === "email" ? "Sending…" : d.emailedAt ? "Send email again" : "Send email"}
