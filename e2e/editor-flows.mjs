@@ -106,7 +106,21 @@ const TOP_SNAPSHOT = {
   candidates: 40,
   measured: 40,
   skippedUnnamed: 0,
+  // Case Study of the Week (lib/caseStudyOfWeek.ts): the spotlight card above the others.
+  featured: { clientAccountId: 888, skipped: [] },
   clients: [
+    {
+      name: "Star Freight",
+      domain: "",
+      months: 8,
+      sql30: 21,
+      conversions30: 12,
+      topChannel: "LinkedIn",
+      campaign: { clientId: 888, clientAccountId: 888, campaignName: "STARF25031", clientName: "Star Freight", teamLeader: null, start: "2025-03", timezone: "America/Chicago" },
+      company: null,
+      stored: { hubspot: null, callboxone: null },
+      hubspotAmbiguous: true,
+    },
     {
       name: "Company 1",
       domain: "",
@@ -572,6 +586,35 @@ export async function runEditorFlows({ cdp, appUrl, user, pass, cpuSlowdown = 1,
   if (await dialogOpen()) await click(/Exit without saving/);
   await waitFor(onStart, "the start screen");
   await record("I2. back on the start screen");
+
+  /* ---------------- I3. Case Study of the Week spotlight ---------------- */
+  await fromImport();
+  await waitFor(shows(/Case Study of the Week/i), "the Case Study of the Week card");
+  const spotlight = await cdp.evaluate(`(() => {
+    const sec = document.querySelector('section[aria-label="Case Study of the Week"]');
+    const cards = [...document.querySelectorAll('button')].filter(b => /appointments? in 30 days/.test(b.textContent));
+    return {
+      text: sec?.innerText ?? "",
+      starInGrid: cards.some(b => /STARF25031/.test(b.textContent)),
+      gridCards: cards.length,
+      gridTitle: /Also among this week's most active clients/.test(document.body.innerText),
+    };
+  })()`);
+  check(
+    "the spotlight shows the week's pick with its numbers",
+    /Week of Nov 16, 2026/.test(spotlight.text) && /Star Freight/.test(spotlight.text) && /STARF25031/.test(spotlight.text) && /\b21\b/.test(spotlight.text),
+    js(spotlight)
+  );
+  check("the pick is not repeated in the grid below it", !spotlight.starInGrid && spotlight.gridCards === 1 && spotlight.gridTitle, js(spotlight));
+  await click(/^Start this case study$/);
+  await waitFor(shows(/Several HubSpot companies are named Star Freight/), "the spotlight client to load");
+  await waitFor(async () => !(await page(`[...document.querySelectorAll('button')].some(b => /Import|Search/.test(b.textContent) && b.disabled)`)()), "the import to finish");
+  s = await record("I3. Case Study of the Week loads like a weekly card", { spotlight });
+  check("Start this case study loads the pick from the saved snapshot (no live calls)", !s.calls.some((c) => /hubspot|callboxone/i.test(c.path)), js(s.calls));
+  await startOver();
+  if (await dialogOpen()) await click(/Exit without saving/);
+  await waitFor(onStart, "the start screen");
+  await record("I4. back on the start screen");
 
   /* ---------------- J. unbranded: the campaign's numbers, no client details ---------------- */
   // Everything the sheet shows or holds (its text and every field's value), not the import panel.
