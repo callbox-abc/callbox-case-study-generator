@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { Globe, Star } from "lucide-react";
 import type { JobStatus, TopClient, TopClientsSnapshot } from "@/lib/topClients";
-import type { AutoDraftView } from "@/lib/caseStudyOfWeek";
+import { basisLine, type AutoDraftView, type FeaturedBasis } from "@/lib/caseStudyOfWeek";
 import type { RecentClient } from "@/lib/recentClients";
 
 const LOGO_KEY = process.env.NEXT_PUBLIC_BRANDICONS_KEY || "";
@@ -255,10 +255,12 @@ function AutoDraftStatus({
   );
 }
 
-// The week's spotlight (lib/caseStudyOfWeek.ts): the most active of the 5 that was never featured
-// and has no CMS draft yet. Same click as a card: loads its saved data (or its auto-drafted sheet).
+// The week's spotlight (lib/caseStudyOfWeek.ts): of the 5 never featured and with no CMS draft yet,
+// the one in the industry buyers asked about most (website forms, last 2 weeks), else the most
+// active. Same click as a card: loads its saved data (or its auto-drafted sheet).
 function CaseStudyOfTheWeek({
   c,
+  basis,
   cycle,
   onPick,
   disabled,
@@ -269,6 +271,7 @@ function CaseStudyOfTheWeek({
   startError,
 }: {
   c: TopClient;
+  basis?: FeaturedBasis;
   cycle: string;
   onPick: (c: TopClient) => void;
   disabled?: boolean;
@@ -330,7 +333,7 @@ function CaseStudyOfTheWeek({
 
       <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
         <div style={{ ...muted, flex: "1 1 240px" }}>
-          {statLine(c)} · The most active of this week&apos;s 5 that hasn&apos;t been featured or drafted yet.
+          {statLine(c)} · {basisLine(basis)}
           {c.hubspotAmbiguous ? " Several HubSpot matches: none linked." : ""}
         </div>
         <button
@@ -455,6 +458,7 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
       {star && snap && (
         <CaseStudyOfTheWeek
           c={star}
+          basis={snap.featured?.basis}
           cycle={snap.cycle}
           onPick={onPick}
           disabled={disabled}

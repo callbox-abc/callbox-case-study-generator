@@ -6,8 +6,11 @@
 //  - only the request paths in ALLOWED can be called;
 //  - deal amounts are never requested, and deal names never leave the server: the browser only
 //    receives facts derived from them (client since, seat growth, services added);
-//  - contacts: only job title, original source and lead status are requested. Names, emails and
-//    phones are never requested, so they cannot leak.
+//  - contacts: only job title, original source, lead status, and (for the week's form demand) the
+//    last form's name and the industry are requested. Names, emails and phones are never requested,
+//    so they cannot leak.
+
+import { countIndustries, isCustomerSuccessForm, type FormDemand } from "@/lib/industryDemand";
 
 export class HubSpotConfigError extends Error {}
 
@@ -159,6 +162,70 @@ export async function activeClients(): Promise<ClientCandidate[]> {
     }
   }
   return companyIds.map((id) => byId.get(id)).filter((c): c is ClientCandidate => Boolean(c));
+}
+
+/* ---------------------------- form demand (week pick) ---------------------------- */
+
+// People who submitted a form since `since` (their latest submission, recent_conversion_date), minus
+// customer-success meeting links (existing clients), with each person's industry: their company's,
+// else their own contact field. Only the form name and the industry are read; no names or emails.
+const MAX_FORM_CONTACTS = 2000;
+export async function formDemand(since: Date): Promise<FormDemand> {
+  const people: { id: string; contactIndustry: string; companyIndustry?: string }[] = [];
+  let after: string | undefined;
+  do {
+    const res = await hs("POST", "/crm/v3/objects/contacts/search", {}, {
+      filterGroups: [{ filters: [{ propertyName: "recent_conversion_date", operator: "GTE", value: String(since.getTime()) }] }],
+      properties: ["recent_conversion_event_name", "industry"],
+      sorts: [{ propertyName: "recent_conversion_date", direction: "DESCENDING" }],
+      limit: 100,
+      ...(after ? { after } : {}),
+    });
+    for (const c of res?.results || []) {
+      const p = c?.properties || {};
+      if (!/^\d+$/.test(String(c?.id)) || isCustomerSuccessForm(String(p.recent_conversion_event_name || ""))) continue;
+      people.push({ id: String(c.id), contactIndustry: String(p.industry || "") });
+    }
+    after = res?.paging?.next?.after;
+  } while (after && people.length < MAX_FORM_CONTACTS);
+
+  // Each person's first associated company.
+  const companyOf = new Map<string, string>();
+  for (let i = 0; i < people.length; i += 100) {
+    const res = await hs("POST", "/crm/v4/associations/contacts/companies/batch/read", {}, {
+      inputs: people.slice(i, i + 100).map((p) => ({ id: p.id })),
+    });
+    for (const r of res?.results || []) {
+      const to = (r?.to || []).map((t: any) => String(t?.toObjectId)).find((x: string) => /^\d+$/.test(x));
+      if (to) companyOf.set(String(r?.from?.id), to);
+    }
+  }
+  const industries = await companyIndustries([...new Set(companyOf.values())]);
+  for (const p of people) p.companyIndustry = industries.get(companyOf.get(p.id) ?? "") ?? "";
+  const counts = countIndustries(people);
+  return {
+    since: since.toISOString().slice(0, 10),
+    submissions: people.length,
+    withIndustry: counts.reduce((t, c) => t + c.count, 0),
+    counts,
+  };
+}
+
+// HubSpot company id -> industry (the enum, e.g. COMPUTER_SOFTWARE). Companies without one are left out.
+export async function companyIndustries(ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const clean = [...new Set(ids.filter((id) => /^\d+$/.test(id)))];
+  for (let i = 0; i < clean.length; i += 100) {
+    const res = await hs("POST", "/crm/v3/objects/companies/batch/read", {}, {
+      inputs: clean.slice(i, i + 100).map((id) => ({ id })),
+      properties: ["industry"],
+    });
+    for (const c of res?.results || []) {
+      const v = String(c?.properties?.industry || "").trim();
+      if (v) out.set(String(c.id), v);
+    }
+  }
+  return out;
 }
 
 /* ------------------------------ firmographics ------------------------------ */

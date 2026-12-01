@@ -126,9 +126,24 @@ week's list stays up and the panel shows the last error.
 ### Case Study of the Week
 
 When the snapshot is published, one of the 5 becomes the **Case Study of the Week**
-(`lib/caseStudyOfWeek.ts`): the most active one that was never featured before (never repeats:
-matched by CallboxOne client, campaign or HubSpot company) and has no CMS draft. It is shown as a
-spotlight card above the others.
+(`lib/caseStudyOfWeek.ts`):
+
+1. **Eligible**: never featured before (never repeats: matched by CallboxOne client, campaign or
+   HubSpot company) and no CMS draft yet.
+2. **Buyer demand** (`lib/industryDemand.ts`, `formDemand` in `lib/hubspot.ts`): HubSpot contacts
+   whose latest form submission falls in the 2 weeks before the snapshot's Monday
+   (`recent_conversion_date`), minus customer-success meeting links (existing clients). Each person
+   counts once, with their company's industry, else their own contact field ("Other" counts as none).
+   Related industries count as one family (e.g. Technology = Computer Software, IT and Services,
+   Internet, Cybersecurity, Telecommunications...; also Financial Services, Healthcare, Education,
+   Manufacturing, Marketing, Logistics).
+3. **Pick**: the eligible client in the most common family; within it, a client in the family's most
+   common exact industry first, then by activity. No eligible client there: the next family, and so
+   on. No match at all, or HubSpot unreadable: the most active eligible client, as before.
+
+The card says why ("Buyers' top industry in website forms since Nov 16: Technology (mostly Computer
+Software), 50 of 145 submissions. This client: ..."). A week's pick never changes once made. It is
+shown as a spotlight card above the others.
 
 It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, state in Supabase:
 

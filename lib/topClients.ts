@@ -22,8 +22,9 @@ import {
   type ImportResult,
   type Totals,
 } from "@/lib/callboxone";
-import { chooseFeatured, featuredEntry, withWeek, type Featured, type FeaturedEntry } from "@/lib/caseStudyOfWeek";
-import { clientProfile, searchClients, type ClientCandidate, type ClientProfile } from "@/lib/hubspot";
+import { chooseFeatured, featuredEntry, withWeek, type DemandMatch, type Featured, type FeaturedEntry } from "@/lib/caseStudyOfWeek";
+import { industryKey } from "@/lib/industryDemand";
+import { clientProfile, companyIndustries, formDemand, searchClients, type ClientCandidate, type ClientProfile } from "@/lib/hubspot";
 import { recentKey } from "@/lib/recentKey";
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -201,6 +202,21 @@ async function draftedCampaigns(clientAccountIds: number[]): Promise<Set<number>
   );
 }
 
+// The last two weeks' website form demand (before the snapshot's Monday) and each top-5 client's
+// HubSpot industry. If HubSpot can't be read, the pick falls back to activity and says why.
+const DEMAND_DAYS = 14;
+async function demandMatch(snapshot: TopClientsSnapshot): Promise<DemandMatch> {
+  const fromStore = (c: TopClient) => industryKey(c.stored?.hubspot?.company.industry);
+  try {
+    const since = new Date(new Date(`${snapshot.cycle}T00:00:00Z`).getTime() - DEMAND_DAYS * 86_400_000);
+    const ids = snapshot.clients.map((c) => c.company?.companyId ?? "").filter(Boolean);
+    const [demand, industries] = await Promise.all([formDemand(since), companyIndustries(ids)]);
+    return { demand, industryOf: (c) => industryKey(industries.get(c.company?.companyId ?? "")) || fromStore(c) };
+  } catch (e) {
+    return { demand: null, error: msg(e), industryOf: fromStore };
+  }
+}
+
 // Picks the snapshot's Case Study of the Week and records it in the history (one entry per week).
 async function withFeatured(snapshot: TopClientsSnapshot): Promise<TopClientsSnapshot> {
   const history = await loadHistory();
@@ -209,7 +225,8 @@ async function withFeatured(snapshot: TopClientsSnapshot): Promise<TopClientsSna
     snapshot.clients,
     history.filter((h) => h.cycle !== snapshot.cycle),
     drafted,
-    history.find((h) => h.cycle === snapshot.cycle) ?? null
+    history.find((h) => h.cycle === snapshot.cycle) ?? null,
+    await demandMatch(snapshot)
   );
   const pick = snapshot.clients.find((c) => c.campaign.clientAccountId === featured.clientAccountId);
   const { error } = await db()
