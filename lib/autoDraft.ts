@@ -142,11 +142,20 @@ async function phaseSheet(st: State, cycle: string) {
   const pick = await weekPick(cycle);
   if (pick.campaign.clientAccountId !== st.clientAccountId) throw new Error("The week's pick changed since the draft started.");
   if (!pick.stored?.callboxone) throw new Error(`No CallboxOne numbers for ${pick.campaign.campaignName} in this week's snapshot.`);
-  // A sheet the team already saved for this client is never replaced.
-  const existing = await getRecent(st.key);
-  if (existing?.sheet) throw new Error(`${pick.name} already has a saved case study sheet; open it in the editor instead.`);
-
-  const base = sheetFromStored(pick.stored);
+  // A sheet already saved for this client (the team's, or this draft's own from an attempt that ran
+  // out of time) is built on, never replaced: the AI only fills its empty fields, as in the editor.
+  // A reviewed sheet is used exactly as it is.
+  const saved = (await getRecent(st.key))?.sheet ?? null;
+  if (saved?.reviewed) {
+    st.sheet = normalizeRevamp(saved.data);
+    st.drafted = [];
+    st.leftEmpty = leftEmpty(st.sheet);
+    st.notes.push(`Used the reviewed sheet saved ${saved.savedAt.slice(0, 10)} as it is (no AI changes).`);
+    st.phase = "image";
+    return;
+  }
+  const base = saved ? normalizeRevamp(saved.data) : sheetFromStored(pick.stored);
+  if (saved) st.notes.push(`Started from the sheet saved ${saved.savedAt.slice(0, 10)}: only its empty fields were drafted.`);
   const res = await draftNarrative(base);
   // CallboxOne is the source of truth: any sentence with a number it doesn't back is removed.
   const unbacked = findUnbackedNumbers(res.next);
@@ -163,7 +172,8 @@ async function phaseSheet(st: State, cycle: string) {
     key: st.key,
     sheet,
     reviewed: false,
-    aiDrafted: res.drafted,
+    // Fields the AI wrote earlier and nobody reviewed yet stay on the review list.
+    aiDrafted: Array.from(new Set([...(saved?.aiDrafted ?? []), ...res.drafted])),
     campaign: pick.campaign,
     client: pick.company,
     stored: pick.stored,
