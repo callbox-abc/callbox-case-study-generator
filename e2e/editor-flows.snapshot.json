@@ -947,6 +947,44 @@
     "calls": []
   },
   {
+    "step": "I3. Case Study of the Week loads like a weekly card",
+    "stage": "editor",
+    "title": "Callbox Case Study Generator",
+    "toolbar": [
+      "← Start over",
+      "Copy text",
+      "Hide import",
+      "Send to CMS as draft",
+      "Download PDF"
+    ],
+    "banners": [],
+    "dialog": null,
+    "importPanel": true,
+    "headline": "",
+    "dek": "",
+    "client": "",
+    "calls": [],
+    "spotlight": {
+      "text": "CASE STUDY OF THE WEEK\nWeek of Nov 16, 2026\nStar Freight\nSTARF25031\n21\nappointments in 30 days\nLinkedIn-led · 8 months running · The most active of this week's 5 that hasn't been featured or drafted yet. Several HubSpot matches: none linked.\nStart this case study",
+      "starInGrid": false,
+      "gridCards": 1,
+      "gridTitle": true
+    }
+  },
+  {
+    "step": "I4. back on the start screen",
+    "stage": "start",
+    "title": "Callbox Case Study Generator",
+    "toolbar": null,
+    "banners": [],
+    "dialog": null,
+    "importPanel": true,
+    "headline": null,
+    "dek": null,
+    "client": null,
+    "calls": []
+  },
+  {
     "step": "J1. unbranded card opens the import panel",
     "stage": "editor",
     "title": "Callbox Case Study Generator",

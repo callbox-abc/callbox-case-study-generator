@@ -22,7 +22,9 @@ import {
   type ImportResult,
   type Totals,
 } from "@/lib/callboxone";
+import { chooseFeatured, featuredEntry, withWeek, type Featured, type FeaturedEntry } from "@/lib/caseStudyOfWeek";
 import { clientProfile, searchClients, type ClientCandidate, type ClientProfile } from "@/lib/hubspot";
+import { recentKey } from "@/lib/recentKey";
 import { createServiceClient } from "@/lib/supabase/server";
 
 export type TopCampaign = {
@@ -65,6 +67,9 @@ export type TopClientsSnapshot = {
   measured: number;
   skippedUnnamed: number; // ranked, but no matching HubSpot company with deals (internal campaigns etc.)
   clients: TopClient[];
+  // The Case Study of the Week among `clients` (lib/caseStudyOfWeek.ts). Undefined on snapshots
+  // published before the feature: readSnapshot picks it then, once.
+  featured?: Featured;
 };
 
 export type JobStatus = {
@@ -173,7 +178,60 @@ async function saveJob(cycle: string, state: JobState, status: string) {
   if (error) throw new Error(`Supabase: ${error.message}`);
 }
 
+/* --------------------------- Case Study of the Week --------------------------- */
+
+const HISTORY = "case-study-of-the-week:history";
+
+async function loadHistory(): Promise<FeaturedEntry[]> {
+  const { data, error } = await db().from(TABLE).select("payload").eq("key", HISTORY).maybeSingle();
+  if (error) throw new Error(`Supabase: ${error.message}`);
+  const entries = (data?.payload as { entries?: FeaturedEntry[] } | undefined)?.entries;
+  return Array.isArray(entries) ? entries : [];
+}
+
+// Campaigns among these whose saved import (Recently imported clients) has a CMS draft. Only the
+// draft link is read, not the stored import data.
+async function draftedCampaigns(clientAccountIds: number[]): Promise<Set<number>> {
+  const keys = clientAccountIds.filter(Boolean).map((id) => recentKey(id));
+  if (!keys.length) return new Set();
+  const { data, error } = await db().from(TABLE).select("key, cmsDraft:payload->cmsDraft").in("key", keys);
+  if (error) throw new Error(`Supabase: ${error.message}`);
+  return new Set(
+    ((data || []) as { key: string; cmsDraft: unknown }[]).filter((r) => r.cmsDraft).map((r) => Number(r.key.slice("recent:".length)))
+  );
+}
+
+// Picks the snapshot's Case Study of the Week and records it in the history (one entry per week).
+async function withFeatured(snapshot: TopClientsSnapshot): Promise<TopClientsSnapshot> {
+  const history = await loadHistory();
+  const drafted = await draftedCampaigns(snapshot.clients.map((c) => c.campaign.clientAccountId));
+  const featured = chooseFeatured(
+    snapshot.clients,
+    history.filter((h) => h.cycle !== snapshot.cycle),
+    drafted,
+    history.find((h) => h.cycle === snapshot.cycle) ?? null
+  );
+  const pick = snapshot.clients.find((c) => c.campaign.clientAccountId === featured.clientAccountId);
+  const { error } = await db()
+    .from(TABLE)
+    .upsert({
+      key: HISTORY,
+      cycle: snapshot.cycle,
+      status: "saved",
+      payload: { entries: withWeek(history, snapshot.cycle, pick ? featuredEntry(snapshot.cycle, pick) : null) },
+      updated_at: new Date().toISOString(),
+    });
+  if (error) throw new Error(`Supabase: ${error.message}`);
+  return { ...snapshot, featured };
+}
+
 async function publish(snapshot: TopClientsSnapshot) {
+  try {
+    snapshot = await withFeatured(snapshot);
+  } catch (e) {
+    // The 5 cards still publish; readSnapshot tries the pick again.
+    console.error("case study of the week:", msg(e));
+  }
   const { error } = await db()
     .from(TABLE)
     .upsert({ key: LATEST, cycle: snapshot.cycle, status: "ready", payload: snapshot, updated_at: new Date().toISOString() });
@@ -188,8 +246,20 @@ export async function readSnapshot(): Promise<{ snapshot: TopClientsSnapshot | n
   const latest = data?.find((r) => r.key === LATEST);
   const job = data?.find((r) => r.key === jobKey(cycle));
   const st = job?.payload as JobState | undefined;
+  let snapshot = (latest?.payload as TopClientsSnapshot) ?? null;
+  // A snapshot published before Case Study of the Week existed (or whose pick failed) gets its
+  // pick now, from Supabase data only. Concurrent readers pick the same client (same inputs).
+  if (snapshot && snapshot.featured === undefined) {
+    try {
+      snapshot = await withFeatured(snapshot);
+      const { error: saveError } = await db().from(TABLE).update({ payload: snapshot }).eq("key", LATEST);
+      if (saveError) throw new Error(`Supabase: ${saveError.message}`);
+    } catch (e) {
+      console.error("case study of the week:", msg(e));
+    }
+  }
   return {
-    snapshot: (latest?.payload as TopClientsSnapshot) ?? null,
+    snapshot,
     job: job
       ? {
           cycle,

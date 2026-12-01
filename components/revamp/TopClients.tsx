@@ -7,7 +7,7 @@
 // Logos come from BrandIcons; the Community plan requires the visible "Icons by BrandIcons" link.
 
 import { useEffect, useState } from "react";
-import { Globe } from "lucide-react";
+import { Globe, Star } from "lucide-react";
 import type { JobStatus, TopClient, TopClientsSnapshot } from "@/lib/topClients";
 import type { RecentClient } from "@/lib/recentClients";
 
@@ -101,6 +101,100 @@ function JobProgress({ job, first }: { job: JobStatus; first: boolean }) {
   );
 }
 
+const weekLabel = (cycle: string) =>
+  new Date(`${cycle}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+const statLine = (c: TopClient) =>
+  [c.topChannel && `${c.topChannel}-led`, `${c.months} month${c.months === 1 ? "" : "s"} running`].filter(Boolean).join(" · ");
+
+// The week's spotlight (lib/caseStudyOfWeek.ts): the most active of the 5 that was never featured
+// and has no CMS draft yet. Same click as a card: loads its saved data instantly.
+function CaseStudyOfTheWeek({ c, cycle, onPick, disabled }: { c: TopClient; cycle: string; onPick: (c: TopClient) => void; disabled?: boolean }) {
+  return (
+    <section
+      aria-label="Case Study of the Week"
+      style={{
+        display: "grid",
+        gap: 12,
+        padding: 16,
+        marginBottom: 14,
+        borderRadius: 10,
+        border: `1px solid ${YELLOW}`,
+        background: "linear-gradient(135deg, rgba(245,185,20,0.16), rgba(245,185,20,0.03) 55%), #191a1e",
+        color: "#f5f5f7",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "3px 9px 3px 7px",
+            borderRadius: 999,
+            background: YELLOW,
+            color: "#0e0e0e",
+            fontSize: 11,
+            fontWeight: 800,
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+          }}
+        >
+          <Star size={13} fill="#0e0e0e" strokeWidth={0} aria-hidden />
+          Case Study of the Week
+        </span>
+        <span style={muted}>Week of {weekLabel(cycle)}</span>
+      </div>
+
+      <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+        <Logo name={c.name} domain={c.domain} size={52} />
+        <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+          <div style={{ fontWeight: 800, fontSize: 18, lineHeight: 1.2, overflowWrap: "anywhere" }}>{c.name}</div>
+          <div style={{ ...muted, fontSize: 12 }}>{c.campaign.campaignName}</div>
+        </div>
+        <div style={{ textAlign: "right", flex: "0 0 auto" }}>
+          <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1, color: YELLOW }}>{c.sql30}</div>
+          <div style={{ ...muted, fontSize: 11 }}>appointment{c.sql30 === 1 ? "" : "s"} in 30 days</div>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+        <div style={{ ...muted, flex: "1 1 240px" }}>
+          {statLine(c)} · The most active of this week&apos;s 5 that hasn&apos;t been featured or drafted yet.
+          {c.hubspotAmbiguous ? " Several HubSpot matches: none linked." : ""}
+        </div>
+        <button
+          onClick={() => onPick(c)}
+          disabled={disabled}
+          style={{
+            padding: "9px 14px",
+            borderRadius: 8,
+            border: "none",
+            background: YELLOW,
+            color: "#0e0e0e",
+            font: "inherit",
+            fontWeight: 700,
+            fontSize: 13,
+            cursor: disabled ? "default" : "pointer",
+            opacity: disabled ? 0.6 : 1,
+          }}
+        >
+          Start this case study
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function noFeaturedNote(snap: TopClientsSnapshot): string {
+  const f = snap.featured;
+  if (!f || f.clientAccountId !== null || !snap.clients.length) return "";
+  const before = f.skipped.filter((s) => s.why === "featured before").length;
+  const drafted = f.skipped.length - before;
+  const parts = [before && `${before} featured before`, drafted && `${drafted} already with a CMS draft`].filter(Boolean);
+  return `No Case Study of the Week: all of this week's clients are taken (${parts.join(", ")}).`;
+}
+
 export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => void; disabled?: boolean }) {
   const [data, setData] = useState<{ snapshot: TopClientsSnapshot | null; job: JobStatus | null } | null>(null);
   const [error, setError] = useState("");
@@ -139,11 +233,18 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
   const job = data?.job ?? null;
   const running = job?.status === "running";
   const stale = Boolean(snap && job && snap.cycle !== job.cycle);
+  const featuredId = snap?.featured?.clientAccountId ?? null;
+  const star = featuredId === null ? undefined : snap?.clients.find((c) => c.campaign.clientAccountId === featuredId);
+  const others = snap?.clients.filter((c) => c !== star);
+  const noStar = snap ? noFeaturedNote(snap) : "";
 
   return (
     <div style={{ marginTop: 12 }}>
+      {star && snap && <CaseStudyOfTheWeek c={star} cycle={snap.cycle} onPick={onPick} disabled={disabled} />}
+      {noStar && <div style={{ ...muted, marginBottom: 10 }}>{noStar}</div>}
+
       <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", marginBottom: 8 }}>
-        <b style={{ color: "#f5f5f7" }}>This week&apos;s most active clients</b>
+        <b style={{ color: "#f5f5f7" }}>{star ? "Also among this week's most active clients" : "This week's most active clients"}</b>
         <span style={muted}>· running 60+ days, by sales-qualified appointments in the last 30 days · click one to load its saved data instantly</span>
       </div>
 
@@ -155,7 +256,7 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
               <div style={{ height: 11, width: "70%", borderRadius: 4, background: "#232429" }} />
             </div>
           ))}
-        {snap?.clients.map((c) => (
+        {others?.map((c) => (
           <button
             key={c.campaign.clientAccountId}
             style={{ ...card, opacity: disabled ? 0.6 : 1, cursor: disabled ? "default" : "pointer" }}
@@ -173,9 +274,7 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
             <div style={{ fontSize: 12.5 }}>
               <b style={{ color: YELLOW }}>{c.sql30}</b> appointment{c.sql30 === 1 ? "" : "s"} in 30 days
             </div>
-            <div style={{ ...muted, fontSize: 11.5 }}>
-              {[c.topChannel && `${c.topChannel}-led`, `${c.months} month${c.months === 1 ? "" : "s"} running`].filter(Boolean).join(" · ")}
-            </div>
+            <div style={{ ...muted, fontSize: 11.5 }}>{statLine(c)}</div>
             {c.hubspotAmbiguous && (
               <div style={{ ...muted, fontSize: 11 }} title="Several HubSpot companies have this name, so none was linked: pick it in a search or fill the facts by hand">
                 Several HubSpot matches: none linked
