@@ -1009,7 +1009,7 @@
       }
     ],
     "drafted": {
-      "text": "CASE STUDY OF THE WEEK\nWeek of Nov 16, 2026\nStar Freight\nSTARF25031\n21\nappointments in 30 days\nLinkedIn-led · 8 months running · The most active of this week's 5 that hasn't been featured or drafted yet. Several HubSpot matches: none linked.\nReview the draft\nAuto-drafted\nWordPress draft #321\nFeatured image\nPDF\nLeft empty for the team (no data backs them): Headquarters, Client quote.\nAI drafted 24 fields with gemini-3.1-pro-preview.\nRun again\nRemake image",
+      "text": "CASE STUDY OF THE WEEK\nWeek of Nov 16, 2026\nStar Freight\nSTARF25031\n21\nappointments in 30 days\nLinkedIn-led · 8 months running · The most active of this week's 5 that hasn't been featured or drafted yet. Several HubSpot matches: none linked.\nReview the draft\nAuto-drafted\nWordPress draft #321\nFeatured image\nPDF\nLeft empty for the team (no data backs them): Headquarters, Client quote.\nAI drafted 24 fields with gemini-3.1-pro-preview.\nThe team hasn't been emailed about this draft yet.\nRun again\nRemake image\nSend email",
       "links": [
         "WordPress draft #321 -> https://cms.example/wp-admin/post.php?post=321&action=edit",
         "Featured image -> https://cms.example/wp-content/uploads/CS_Star-featured.webp",
@@ -1018,7 +1018,8 @@
       "button": [
         "Review the draft",
         "Run again",
-        "Remake image"
+        "Remake image",
+        "Send email"
       ]
     }
   },

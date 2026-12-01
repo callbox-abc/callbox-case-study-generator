@@ -160,6 +160,12 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
    text or URL field gets the file's URL, a File field the attachment. The REST field name defaults to
    `cb_asset` (`WP_PDF_ACF_FIELD` overrides it); if the page doesn't take it, the card lists the
    page's asset-like ACF keys.
+5. **email**: once the draft is done, the team gets one email through [Resend](https://resend.com)
+   (`lib/notifyEmail.ts`): the title, the dek as a short description, the featured image and a
+   **Review in WordPress** button (the page's wp-admin edit link). Sent once per week (`emailedAt`); a
+   run again or a remade image doesn't resend it. **Send email** on the card sends it now (again).
+   Without `RESEND_API_KEY` or `NOTIFY_EMAIL_TO` nothing is sent and the card says so; a failed email
+   never fails the draft.
 
 **No guessing**: fields no data backs (client quote, missing client facts, the primary contact without a
 HubSpot role, anything the checks removed) stay empty and are listed on the card under "Left empty for
@@ -299,6 +305,8 @@ Never commit real values; `.env.example` lists them all.
 | `MAINSITE_URL`, `MAIN_CLIENT_USERNAME`, `MAIN_CLIENT_PASSWORD` | Send to CMS (WordPress Application Password) |
 | `WP_REVAMP_TEMPLATE`, `WP_CASE_STUDY_PARENT_ID` | Optional CMS overrides (template file, parent page id) |
 | `WP_PDF_ACF_FIELD` | Optional: REST name of the General asset field for the PDF (default `cb_asset`) |
+| `RESEND_API_KEY`, `NOTIFY_EMAIL_TO` | "Draft is ready" email: Resend API key, and the recipients (comma-separated) |
+| `NOTIFY_EMAIL_FROM` | Optional: sender on a domain verified in Resend, e.g. `Callbox Case Studies <case-studies@mail.callboxinc.com>`. Default: Resend's test sender, which only delivers to the Resend account's own address |
 | `CHROME_PATH` | Local only: Chrome for the server-side PDF if it isn't found (Vercel uses `@sparticuz/chromium`) |
 | `NEXT_PUBLIC_BRANDICONS_KEY` | Logos. Public by design: each key works only on its registered domain (one for production, one for `localhost`) |
 
