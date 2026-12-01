@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leftEmpty } from "@/lib/caseStudyOfWeek";
 import { buildImageHtml, chartLabel, imageData, pickHighlight, titleHtml, titleIssue } from "@/lib/featuredImage";
 import { mergeNarrative, pendingFields } from "@/lib/narrative";
-import { normalizeRevamp, toYoastMeta } from "@/lib/revamp";
+import { cleanSlug, normalizeRevamp, pageSlug, toYoastMeta } from "@/lib/revamp";
 import { sheetFromStored } from "@/lib/sheetFromImport";
 import { deleteMedia, pageDeleted, pdfFieldValue, saveDraftPage, setFeaturedImage, uploadMedia } from "@/lib/wordpress";
 import { sheet } from "./fixtures";
@@ -70,7 +70,7 @@ describe("SEO drafting", () => {
         focusKeyword: "kestrel lead generation",
       },
     });
-    expect(next.seo).toEqual({ title: "", metaDescription: "", focusKeyword: "" });
+    expect(next.seo).toEqual({ title: "", metaDescription: "", focusKeyword: "", slug: "" });
     expect(droppedDetails.map((d) => d.reason)).toEqual(
       expect.arrayContaining(["SEO: names the client", "SEO: shorter than 110 characters"])
     );
@@ -85,7 +85,40 @@ describe("SEO drafting", () => {
   });
 
   it("counts empty SEO fields as pending", () => {
-    expect([...pendingFields(kestrel())]).toEqual(expect.arrayContaining(["seo.title", "seo.metaDescription", "seo.focusKeyword"]));
+    expect([...pendingFields(kestrel())]).toEqual(expect.arrayContaining(["seo.title", "seo.metaDescription", "seo.focusKeyword", "seo.slug"]));
+  });
+
+  it("drafts a short URL slug, cleaned, and drops one that names the client", () => {
+    const ok = mergeNarrative(kestrel(), { seo: { slug: "The IT-Provider Builds 111 Qualified Appointments in the US Through Multichannel Outreach" } });
+    expect(ok.next.seo.slug).toBe("it-provider-builds-qualified-appointments-us");
+    expect(ok.drafted).toContain("URL slug");
+    const bad = mergeNarrative(kestrel(), { seo: { slug: "kestrel-dynamics-lead-generation" } });
+    expect(bad.next.seo.slug).toBe("");
+  });
+
+  it("drops a headline over 110 characters and tries the backup", () => {
+    const long = "China-Based Telecommunications Provider Generates 355 Sales-Qualified Appointments Across the United States in 16 Months";
+    expect(long.length).toBeGreaterThan(110);
+    const { next } = mergeNarrative(kestrel(), { headline: long, headlineBackup: "IT Provider Builds Qualified Pipeline Across North America" });
+    expect(next.headline).toBe("IT Provider Builds Qualified Pipeline Across North America");
+  });
+});
+
+describe("page URL slug", () => {
+  it("is short: no small words or numbers, at most 6 words and 60 characters", () => {
+    expect(cleanSlug("China-Based Telecommunications Provider Generates 355 Qualified Appointments Across the United States in 16 Months")).toBe(
+      "china-based-telecommunications-provider-generates-qualified"
+    );
+    expect(cleanSlug("Telecom Provider: Qualified Appointments (US)")).toBe("telecom-provider-qualified-appointments-us");
+    expect(cleanSlug("Énergie Solaire Leads")).toBe("energie-solaire-leads");
+    for (const t of ["a".repeat(30) + " " + "b".repeat(30) + " c", "x"]) expect(cleanSlug(t).length).toBeLessThanOrEqual(60);
+  });
+
+  it("uses the sheet's slug, else one made from the headline", () => {
+    const r = normalizeRevamp({ headline: "IT Provider Builds Qualified Pipeline Across North America" });
+    expect(pageSlug(r)).toBe("it-provider-builds-qualified-pipeline-across");
+    r.seo.slug = "it-provider-pipeline-north-america";
+    expect(pageSlug(r)).toBe("it-provider-pipeline-north-america");
   });
 });
 
@@ -264,7 +297,7 @@ describe("saveDraftPage", () => {
   const drafted = () => {
     const r = kestrel();
     r.headline = "IT Provider Builds Qualified Pipeline";
-    r.seo = { title: "SEO T", metaDescription: "SEO D", focusKeyword: "it lead generation" };
+    r.seo = { title: "SEO T", metaDescription: "SEO D", focusKeyword: "it lead generation", slug: "" };
     return r;
   };
 
@@ -277,6 +310,12 @@ describe("saveDraftPage", () => {
     expect(post.body.parent).toBe(9);
     expect(post.body.meta).toEqual({ _yoast_wpseo_title: "SEO T", _yoast_wpseo_metadesc: "SEO D", _yoast_wpseo_focuskw: "it lead generation" });
     expect(res.missingSeoKeys).toEqual([]);
+    // No slug on the sheet: a short one made from the headline, never WordPress's full-title slug.
+    expect(post.body.slug).toBe("it-provider-builds-qualified-pipeline");
+    const r = drafted();
+    r.seo.slug = "it-provider-qualified-pipeline";
+    await saveDraftPage(r);
+    expect(calls.at(-1)!.body.slug).toBe("it-provider-qualified-pipeline");
   });
 
   it("still saves the draft when WordPress rejects the SEO meta (snippet not installed)", async () => {

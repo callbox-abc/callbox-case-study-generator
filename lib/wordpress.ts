@@ -12,7 +12,7 @@
 //   WP_CASE_STUDY_PARENT_ID (optional) parent page id for case studies. Without it, the parent is
 //     looked up: the page titled PARENT_TITLE, else the page with slug "case-studies".
 
-import { toAcfPayload, toYoastMeta, type RevampCaseStudy } from "@/lib/revamp";
+import { pageSlug, toAcfPayload, toYoastMeta, type RevampCaseStudy } from "@/lib/revamp";
 
 const PARENT_TITLE = "Callbox Lead Generation Success Stories";
 // The case study PDF goes in the "General" field group's asset field (GraphQL general.cbAsset), the
@@ -137,6 +137,8 @@ export async function saveDraftPage(
   const meta = revamp.unbranded ? {} : toYoastMeta(revamp);
   const payload: Record<string, unknown> = {
     title: revamp.headline,
+    // Short slug, never the whole headline (WordPress makes one from the title when none is sent).
+    ...(pageSlug(revamp) ? { slug: pageSlug(revamp) } : {}),
     status: "draft",
     template: process.env.WP_REVAMP_TEMPLATE || "template-case-study-revamp.php",
     acf,

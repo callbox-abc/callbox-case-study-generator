@@ -65,7 +65,8 @@ export type RevampCaseStudy = {
   methodologyNote: string;
   gate: { enabled: boolean; teaserUntil: "situation" | "channels" | "primaryContact"; formIndustryLabel: string };
   // Yoast SEO fields of the WordPress page (sent as post meta, not ACF). Never printed.
-  seo: { title: string; metaDescription: string; focusKeyword: string };
+  // slug: the page's URL slug (WordPress page field, not Yoast meta).
+  seo: { title: string; metaDescription: string; focusKeyword: string; slug: string };
   // Import context for the AI drafter only: never rendered, never sent to the CMS.
   internal: { leadSource: string; extraFacts: { label: string; value: string }[] };
 };
@@ -181,7 +182,7 @@ export function normalizeRevamp(p: any): RevampCaseStudy {
     },
     methodologyNote: s(p.methodologyNote),
     gate: { enabled: true, teaserUntil: "channels", formIndustryLabel: s(p.gate?.formIndustryLabel) },
-    seo: { title: s(p.seo?.title), metaDescription: s(p.seo?.metaDescription), focusKeyword: s(p.seo?.focusKeyword) },
+    seo: { title: s(p.seo?.title), metaDescription: s(p.seo?.metaDescription), focusKeyword: s(p.seo?.focusKeyword), slug: s(p.seo?.slug) },
     internal: {
       leadSource: s(p.internal?.leadSource),
       extraFacts: arr(p.internal?.extraFacts, (x) => ({ label: s(x?.label), value: s(x?.value) }), (x) => Boolean(x.label && x.value)).slice(0, 12),
@@ -287,6 +288,33 @@ export function toYoastMeta(sheet: RevampCaseStudy): Record<string, string> {
     if (v) out[YOAST_META_KEYS[k]] = v;
   }
   return out;
+}
+
+// URL slug: lowercase words joined by dashes, small words and bare numbers left out, at most
+// SLUG_MAX_WORDS words and SLUG_MAX characters (cut at a whole word). The full headline as a slug
+// ("china-based-telecommunications-provider-generates-355-qualified-appointments-across-...") is
+// too long for a URL; WordPress makes it from the title when no slug is sent.
+export const SLUG_MAX = 60;
+export const SLUG_MAX_WORDS = 6;
+export function cleanSlug(text: string): string {
+  const words = text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['’]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !FILE_STOP_WORDS.has(w) && !/^\d+$/.test(w));
+  let slug = "";
+  for (const w of words.slice(0, SLUG_MAX_WORDS)) {
+    const next = slug ? `${slug}-${w}` : w;
+    if (next.length > SLUG_MAX) break;
+    slug = next;
+  }
+  return slug;
+}
+// The slug sent to WordPress: the sheet's (as cleaned), else one made from the headline.
+export function pageSlug(sheet: Pick<RevampCaseStudy, "seo" | "headline">): string {
+  return cleanSlug(sheet.seo.slug) || cleanSlug(sheet.headline);
 }
 
 export const EMPTY_REVAMP: RevampCaseStudy = normalizeRevamp({});

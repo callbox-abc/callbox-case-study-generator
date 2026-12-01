@@ -793,7 +793,7 @@ export async function runEditorFlows({ cdp, appUrl, user, pass, cpuSlowdown = 1,
     return { shown: !!sec, inPdf: !!(sec && pdf && pdf.contains(sec)), noPrint: !!sec?.classList.contains('no-print'), fields: sec ? sec.querySelectorAll('input, textarea').length : 0 };
   })()`);
   s = await record("L1. the editor shows the SEO panel", { seo });
-  check("the SEO panel is on screen with 3 fields, outside the PDF", seo.shown && seo.fields === 3 && !seo.inPdf && seo.noPrint, js(seo));
+  check("the SEO panel is on screen with 4 fields (SEO title, meta description, focus keyword, URL slug), outside the PDF", seo.shown && seo.fields === 4 && !seo.inPdf && seo.noPrint, js(seo));
   await startOver();
   if (await dialogOpen()) await click(/Exit without saving/);
   await waitFor(onStart, "the start screen");

@@ -34,7 +34,7 @@ const MAX_TRIES = 2; // per phase
 // its file is deleted, and the CMS cache keeps serving the deleted file at that URL: a fixed name
 // made a new image show up as the old one.
 const imageFileName = (sheet: RevampCaseStudy) => `${pdfFileName(sheet)}-featured-${Date.now().toString(36)}.webp`;
-const SEO_LABELS = ["SEO title", "Meta description", "Focus keyword"]; // as lib/narrative.ts names them
+const SEO_LABELS = ["SEO title", "Meta description", "Focus keyword", "URL slug"]; // as lib/narrative.ts names them
 const LEASE_MS = 320_000; // longer than one function run (300s)
 
 type State = {
@@ -203,7 +203,7 @@ async function phaseSheet(st: State, cycle: string) {
   if (saved?.reviewed) {
     let sheet = normalizeRevamp(saved.data);
     let seoDrafted: string[] = [];
-    if (!sheet.seo.title || !sheet.seo.metaDescription || !sheet.seo.focusKeyword) {
+    if (!sheet.seo.title || !sheet.seo.metaDescription || !sheet.seo.focusKeyword || !sheet.seo.slug) {
       const res = await draftNarrative(sheet);
       seoDrafted = res.drafted.filter((l) => SEO_LABELS.includes(l));
       sheet = { ...sheet, seo: res.next.seo };

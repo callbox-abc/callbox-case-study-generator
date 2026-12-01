@@ -152,7 +152,7 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
      from CallboxOne, and every week looks like the same set.
    - Image files get a unique name per upload (`-featured-<code>.webp`): WordPress reuses a deleted
      file's name, and the CMS cache kept serving the deleted image at that URL.
-3. **cms**: the WordPress draft page with its ACF fields, Yoast SEO fields and featured image
+3. **cms**: the WordPress draft page with its ACF fields, Yoast SEO fields, a short URL slug and featured image
    (`lib/wordpress.ts`). Never published.
 4. **pdf**: headless Chrome prints `/print?key=...` (the same sheet and print CSS as Download PDF,
    `lib/pdf.ts`), uploads `CS_<Headline>.pdf` to the Media Library (no FTP) and fills the page's
@@ -218,12 +218,15 @@ hand from the project's **Schedules** tab (**Run Schedule**). Do not add a `cron
   - the headline is Title Case and never names the client (a distinctive word of the name, or the
     whole name; a type word such as "Software" in "Acme Software", or a word of the client's
     industry, may still describe the client); a headline that credits the whole
-    appointment total to one channel is rejected (a backup headline is tried);
+    appointment total to one channel, or runs over 110 characters, is rejected (a backup headline is tried);
   - generic section headings lose to a specific backup heading;
   - "appointments held" becomes "appointments" (only "first appointment transpired" counts meetings held);
   - em dashes are removed.
-- **House style for headlines**: client by type (e.g. "US-Based Cybersecurity Provider"), 9 to 16 words,
-  at most one number, e.g. *IT Provider Builds Qualified Pipeline Across US Spanish-Speaking Markets With
+- **URL slug**: drafted with the SEO fields (`seo.slug`, editable in the SEO panel) and cleaned by
+  `cleanSlug`: lowercase, no small words or numbers, at most 6 words and 60 characters. Empty, it is
+  made from the headline the same way, so WordPress never builds one from the full title.
+- **House style for headlines**: client by type (e.g. "US-Based Cybersecurity Provider"), 9 to 14 words
+  and at most 95 characters (it is the page title), at most one number, e.g. *IT Provider Builds Qualified Pipeline Across US Spanish-Speaking Markets With
   Multilingual Outreach*.
 
 ## Project structure
