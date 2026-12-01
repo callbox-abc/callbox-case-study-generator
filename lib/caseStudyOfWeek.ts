@@ -6,7 +6,74 @@
 // When none of the 5 qualifies there is no Case Study of the Week that week.
 // Pure functions only: storage is in lib/topClients.ts.
 
+import { pendingFields } from "@/lib/narrative";
+import type { RevampCaseStudy } from "@/lib/revamp";
 import type { TopClient } from "@/lib/topClients";
+
+// The Monday auto-draft of the week's pick (lib/autoDraft.ts), as the import panel shows it.
+export type AutoDraftPhase = "sheet" | "image" | "cms" | "pdf" | "done";
+export type AutoDraftView = {
+  cycle: string;
+  clientAccountId: number;
+  status: "running" | "done" | "failed";
+  phase: AutoDraftPhase;
+  key: string; // the client's saved entry (Recently imported clients)
+  cmsDraft: { id: number; editLink: string } | null;
+  image: { id: number; url: string } | null;
+  pdf: { id: number; url: string } | null;
+  leftEmpty: string[]; // fields the data can't back, for the team to fill
+  notes: string[];
+  error: string | null;
+  updatedAt: string;
+};
+
+// Fields the auto-draft leaves for the team: what no data backs (no guessing), plus anything the
+// AI could not ground or that the checks removed.
+const FIELD_LABELS: Record<string, string> = {
+  headline: "Headline",
+  dek: "Dek",
+  subDek: "Sub-dek",
+  "situation.heading": "Situation heading",
+  "situation.body": "Situation text",
+  "situation.pullStat": "Pull stat",
+  "channels.heading": "Channels heading",
+  "channels.intro": "Channels intro",
+  "channels.takeaways": "Channel takeaways",
+  "primaryContact.heading": "Contact heading",
+  "primaryContact.intro": "Contact intro",
+  "primaryContact.context": "Contact context",
+  "primaryContact.pressures": "Role pressures",
+  "primaryContact.partnerReasons": "Partner reasons",
+  "howItRan.heading": "How it ran heading",
+  "howItRan.steps": "How it ran steps",
+  "howItRan.rolesHeading": "Roles heading",
+  "howItRan.rolesIntro": "Roles intro",
+  "progression.heading": "Progression heading",
+  "progression.body": "Progression text",
+  "progression.quarterNotes": "Quarter notes",
+  "funnel.heading": "Funnel heading",
+  "funnel.intro": "Funnel intro",
+  "whatChanged.heading": "What changed heading",
+  "whatChanged.outcomes": "Outcomes",
+  "whereNext.heading": "Where next heading",
+  "whereNext.intro": "Where next intro",
+  "whereNext.recommendations": "Recommendations",
+  "seo.title": "SEO title",
+  "seo.metaDescription": "Meta description",
+  "seo.focusKeyword": "Focus keyword",
+};
+const CLIENT_FACTS = ["Industry", "Headquarters", "Company size", "Client since"];
+
+export function leftEmpty(r: RevampCaseStudy): string[] {
+  const out: string[] = [];
+  if (!r.clientName.trim()) out.push("Client name");
+  const facts = new Set(r.facts.map((f) => f.label.trim().toLowerCase()));
+  for (const f of CLIENT_FACTS) if (!facts.has(f.toLowerCase())) out.push(f);
+  if (!r.primaryContact.role.trim()) out.push("Primary contact (no role in HubSpot)");
+  if (!r.whatChanged.quote.text.trim()) out.push("Client quote");
+  for (const k of pendingFields(r)) out.push(FIELD_LABELS[k] ?? k);
+  return out;
+}
 
 // One past Case Study of the Week. Several ids are kept so a client is recognized again whichever
 // campaign of it ranks next time.

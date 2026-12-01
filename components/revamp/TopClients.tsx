@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { Globe, Star } from "lucide-react";
 import type { JobStatus, TopClient, TopClientsSnapshot } from "@/lib/topClients";
+import type { AutoDraftView } from "@/lib/caseStudyOfWeek";
 import type { RecentClient } from "@/lib/recentClients";
 
 const LOGO_KEY = process.env.NEXT_PUBLIC_BRANDICONS_KEY || "";
@@ -107,9 +108,126 @@ const weekLabel = (cycle: string) =>
 const statLine = (c: TopClient) =>
   [c.topChannel && `${c.topChannel}-led`, `${c.months} month${c.months === 1 ? "" : "s"} running`].filter(Boolean).join(" · ");
 
+const PHASE_LABEL: Record<AutoDraftView["phase"], string> = {
+  sheet: "Writing the case study and SEO fields with AI (up to 5 minutes)",
+  image: "Making the featured image",
+  cms: "Creating the WordPress draft",
+  pdf: "Printing the PDF and uploading it to the Media Library",
+  done: "Done",
+};
+const PHASES: AutoDraftView["phase"][] = ["sheet", "image", "cms", "pdf", "done"];
+const linkStyle: React.CSSProperties = { color: YELLOW, fontWeight: 700 };
+const smallBtn: React.CSSProperties = {
+  padding: "7px 12px",
+  borderRadius: 8,
+  border: "1px solid rgba(255,255,255,0.22)",
+  background: "transparent",
+  color: "#f5f5f7",
+  font: "inherit",
+  fontSize: 12.5,
+  fontWeight: 700,
+  cursor: "pointer",
+};
+
+// The Monday auto-draft of the pick (lib/autoDraft.ts): progress, the WordPress draft with its
+// featured image and PDF, and the fields left for the team.
+function AutoDraftStatus({ d, busy, onRun, startError }: { d: AutoDraftView | null; busy: boolean; onRun: (action: "start" | "retry") => void; startError: string }) {
+  const box: React.CSSProperties = { display: "grid", gap: 6, padding: "10px 12px", borderRadius: 8, background: "rgba(0,0,0,0.25)", fontSize: 12.5 };
+  if (!d) {
+    return (
+      <div style={{ ...box, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <span style={startError ? { ...muted, color: "#fca5a5" } : muted}>
+          {startError ? `Auto-draft could not start: ${startError}` : "Not auto-drafted yet. New weeks are drafted on Monday at 8:00 AM PH, right after the pick."}
+        </span>
+        <button style={smallBtn} disabled={busy} onClick={() => onRun("start")}>
+          {busy ? "Starting…" : "Draft it now"}
+        </button>
+      </div>
+    );
+  }
+  if (d.status !== "done") {
+    const pct = Math.round((PHASES.indexOf(d.phase) / (PHASES.length - 1)) * 100);
+    return (
+      <div style={box} role="status">
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+          <span>
+            <b>{d.status === "failed" ? "Auto-draft stopped" : "Auto-drafting"}</b>
+            <span style={muted}> · {PHASE_LABEL[d.phase]}</span>
+          </span>
+          {d.status === "failed" ? (
+            <button style={smallBtn} disabled={busy} onClick={() => onRun("retry")}>
+              {busy ? "Retrying…" : "Retry"}
+            </button>
+          ) : (
+            <b>{pct}%</b>
+          )}
+        </div>
+        {d.status === "running" && (
+          <div style={{ height: 6, borderRadius: 3, background: "#191a1e", overflow: "hidden" }}>
+            <div style={{ width: `${Math.max(4, pct)}%`, height: "100%", borderRadius: 3, background: YELLOW, transition: "width 0.8s ease" }} />
+          </div>
+        )}
+        {d.error && <div style={{ color: "#fca5a5" }}>{d.error}</div>}
+      </div>
+    );
+  }
+  return (
+    <div style={box}>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "baseline" }}>
+        <b>Auto-drafted</b>
+        {d.cmsDraft && (
+          <a href={d.cmsDraft.editLink} target="_blank" rel="noreferrer" style={linkStyle}>
+            WordPress draft #{d.cmsDraft.id}
+          </a>
+        )}
+        {d.image ? (
+          <a href={d.image.url} target="_blank" rel="noreferrer" style={linkStyle}>
+            Featured image
+          </a>
+        ) : (
+          <span style={muted}>No featured image</span>
+        )}
+        {d.pdf ? (
+          <a href={d.pdf.url} target="_blank" rel="noreferrer" style={linkStyle}>
+            PDF
+          </a>
+        ) : (
+          <span style={muted}>No PDF</span>
+        )}
+      </div>
+      {d.leftEmpty.length > 0 && (
+        <div style={muted}>
+          <b style={{ color: "#f5f5f7" }}>Left empty for the team</b> (no data backs them): {d.leftEmpty.join(", ")}.
+        </div>
+      )}
+      {d.notes.length > 0 && <div style={muted}>{d.notes.join(" ")}</div>}
+    </div>
+  );
+}
+
 // The week's spotlight (lib/caseStudyOfWeek.ts): the most active of the 5 that was never featured
-// and has no CMS draft yet. Same click as a card: loads its saved data instantly.
-function CaseStudyOfTheWeek({ c, cycle, onPick, disabled }: { c: TopClient; cycle: string; onPick: (c: TopClient) => void; disabled?: boolean }) {
+// and has no CMS draft yet. Same click as a card: loads its saved data (or its auto-drafted sheet).
+function CaseStudyOfTheWeek({
+  c,
+  cycle,
+  onPick,
+  disabled,
+  autoDraft,
+  draftBusy,
+  onRunDraft,
+  startError,
+}: {
+  c: TopClient;
+  cycle: string;
+  onPick: (c: TopClient) => void;
+  disabled?: boolean;
+  autoDraft: AutoDraftView | null;
+  draftBusy: boolean;
+  onRunDraft: (action: "start" | "retry") => void;
+  startError: string;
+}) {
+  const drafted = autoDraft?.status === "done";
+  const drafting = autoDraft?.status === "running";
   return (
     <section
       aria-label="Case Study of the Week"
@@ -165,7 +283,8 @@ function CaseStudyOfTheWeek({ c, cycle, onPick, disabled }: { c: TopClient; cycl
         </div>
         <button
           onClick={() => onPick(c)}
-          disabled={disabled}
+          disabled={disabled || drafting}
+          title={drafting ? "Wait for the auto-draft to finish" : undefined}
           style={{
             padding: "9px 14px",
             borderRadius: 8,
@@ -175,13 +294,15 @@ function CaseStudyOfTheWeek({ c, cycle, onPick, disabled }: { c: TopClient; cycl
             font: "inherit",
             fontWeight: 700,
             fontSize: 13,
-            cursor: disabled ? "default" : "pointer",
-            opacity: disabled ? 0.6 : 1,
+            cursor: disabled || drafting ? "default" : "pointer",
+            opacity: disabled || drafting ? 0.6 : 1,
           }}
         >
-          Start this case study
+          {drafted ? "Review the draft" : "Start this case study"}
         </button>
       </div>
+
+      <AutoDraftStatus d={autoDraft} busy={draftBusy} onRun={onRunDraft} startError={startError} />
     </section>
   );
 }
@@ -196,8 +317,41 @@ function noFeaturedNote(snap: TopClientsSnapshot): string {
 }
 
 export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => void; disabled?: boolean }) {
-  const [data, setData] = useState<{ snapshot: TopClientsSnapshot | null; job: JobStatus | null } | null>(null);
+  const [data, setData] = useState<{ snapshot: TopClientsSnapshot | null; job: JobStatus | null; autoDraft?: AutoDraftView | null } | null>(null);
   const [error, setError] = useState("");
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [startError, setStartError] = useState("");
+  const [reload, setReload] = useState(0);
+
+  // "Draft it now" / "Retry": runs the auto-draft's steps one request at a time (each up to ~5
+  // minutes) until it is done, showing each step's state. Closing the panel stops the loop; the
+  // draft keeps its progress and Retry or the Monday resume continues it.
+  const runDraft = async (action: "start" | "retry") => {
+    setDraftBusy(true);
+    setStartError("");
+    try {
+      let next: "start" | "retry" | "step" = action;
+      for (let i = 0; i < 12; i++) {
+        const r = await fetch("/api/featured/draft", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: next }),
+        });
+        const json = await r.json().catch(() => null);
+        if (!r.ok || !json) throw new Error(json?.error || `HTTP ${r.status}`);
+        setData((d) => (d ? { ...d, autoDraft: json.autoDraft } : d));
+        if (json.step?.done) break;
+        next = "step";
+      }
+    } catch (e: any) {
+      setError("");
+      setData((d) => (d ? { ...d, autoDraft: d.autoDraft ? { ...d.autoDraft, status: "failed", error: e?.message || "Auto-draft failed." } : d.autoDraft } : d));
+      setStartError(e?.message || "unknown error");
+    } finally {
+      setDraftBusy(false);
+      setReload((n) => n + 1);
+    }
+  };
 
   // While the weekly job runs, the saved progress is re-read every 15s so the bar moves on its own.
   // This only reads Supabase; it never calls CallboxOne or HubSpot.
@@ -214,7 +368,8 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
         loaded = true;
         setData(json);
         setError("");
-        if (json.job?.status === "running") timer = setTimeout(load, POLL_MS);
+        // The weekly job or the Monday auto-draft is running: keep the panel moving.
+        if (json.job?.status === "running" || json.autoDraft?.status === "running") timer = setTimeout(load, POLL_MS);
       } catch (e: any) {
         if (!alive) return;
         if (!loaded) setError(e?.message || "Could not load the clients snapshot.");
@@ -226,7 +381,7 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
       alive = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [reload]);
 
   if (error) return <div style={{ ...muted, marginTop: 12 }}>Most active clients are unavailable: {error}</div>;
   const snap = data?.snapshot ?? null;
@@ -240,7 +395,18 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
 
   return (
     <div style={{ marginTop: 12 }}>
-      {star && snap && <CaseStudyOfTheWeek c={star} cycle={snap.cycle} onPick={onPick} disabled={disabled} />}
+      {star && snap && (
+        <CaseStudyOfTheWeek
+          c={star}
+          cycle={snap.cycle}
+          onPick={onPick}
+          disabled={disabled}
+          autoDraft={data?.autoDraft && data.autoDraft.clientAccountId === star.campaign.clientAccountId ? data.autoDraft : null}
+          draftBusy={draftBusy}
+          onRunDraft={runDraft}
+          startError={startError}
+        />
+      )}
       {noStar && <div style={{ ...muted, marginBottom: 10 }}>{noStar}</div>}
 
       <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", marginBottom: 8 }}>

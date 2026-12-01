@@ -123,12 +123,52 @@ That week's job row is the lock, so a second start in the same week does nothing
 panel shows a progress bar and refreshes itself every 15s (reading Supabase only). If a run fails, last
 week's list stays up and the panel shows the last error.
 
+### Case Study of the Week
+
+When the snapshot is published, one of the 5 becomes the **Case Study of the Week**
+(`lib/caseStudyOfWeek.ts`): the most active one that was never featured before (never repeats:
+matched by CallboxOne client, campaign or HubSpot company) and has no CMS draft. It is shown as a
+spotlight card above the others.
+
+It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, state in Supabase:
+
+1. **sheet**: the saved import becomes a sheet (`lib/sheetFromImport.ts`, the same code as the import
+   panel), the AI drafts every empty field including the SEO fields (`lib/draftNarrative.ts`, same
+   guardrails as the editor), sentences with numbers CallboxOne doesn't back are removed
+   (`lib/truthCheck.ts`), and the sheet is saved as the client's **unreviewed** sheet.
+2. **image**: a Gemini illustration (`FEATURED_IMAGE_MODEL`, default `gemini-3-pro-image`; no text, no
+   client name) in the Callbox frame, 1600x900 WebP, uploaded to the **Media Library** (`lib/featuredImage.ts`).
+3. **cms**: the WordPress draft page with its ACF fields, Yoast SEO fields and featured image
+   (`lib/wordpress.ts`). Never published.
+4. **pdf**: headless Chrome prints `/print?key=...` (the same sheet and print CSS as Download PDF,
+   `lib/pdf.ts`), uploads `CS_<Headline>.pdf` to the Media Library (no FTP) and fills the page's
+   **General asset field** (`general.cbAsset` in GraphQL, the field the live Download button reads). A
+   text or URL field gets the file's URL, a File field the attachment. The REST field name defaults to
+   `cb_asset` (`WP_PDF_ACF_FIELD` overrides it); if the page doesn't take it, the card lists the
+   page's asset-like ACF keys.
+
+**No guessing**: fields no data backs (client quote, missing client facts, the primary contact without a
+HubSpot role, anything the checks removed) stay empty and are listed on the card under "Left empty for
+the team". A failed image or PDF is noted and the rest still runs; Retry continues from the step that
+failed. "Draft it now" on the card runs the same steps by hand (e.g. for a week picked before this existed).
+Media Library files are public at their URL even while the page is a draft (accepted for the Case Study
+of the Week).
+
+**WordPress setup (once, on cms.callboxinc.com):**
+
+- Install `wordpress/callbox-case-study-rest-meta.php` as a must-use plugin (`wp-content/mu-plugins/`).
+  It lets the REST API write the three Yoast fields on pages. Without it the draft is still created and
+  the card says the SEO fields were not stored.
+- The **General** field group (with the asset field) must show on pages using the revamp template
+  (its location rules), so the REST API can write it.
+- The `MAIN_CLIENT_USERNAME` user needs `upload_files` (Editor or Administrator) for Media Library uploads.
+
 ### Schedules (`vercel.json`)
 
 | Schedule | When (Asia/Manila) | Route |
 |---|---|---|
 | `top-clients-weekly` | Mondays 08:00 | `/api/cron/top-clients` (starts the week's job) |
-| `top-clients-resume` | Mondays every 10 min, 08:00 to 10:59 | `/api/cron/top-clients/resume` (continues a stalled job, never starts one) |
+| `top-clients-resume` | Mondays every 10 min, 08:00 to 10:59 | `/api/cron/top-clients/resume` (continues a stalled job or auto-draft, never starts one) |
 | `supabase-keepalive` | Daily 12:00 | `/api/cron/keepalive` (one read, so the free Supabase project never pauses) |
 
 All three are GET (Schedules default to POST). The routes accept only `Authorization: Bearer <CRON_SECRET>`,
@@ -192,6 +232,14 @@ lib/narrative.ts                   Drafting input, guardrails, merge rules
 lib/aiModels.ts                    Drafting model chain and fallback
 lib/callboxone.ts / lib/hubspot.ts Server-only clients (allow-listed tools and paths)
 lib/topClients.ts                  Weekly job (steps, lock, snapshot)
+lib/caseStudyOfWeek.ts             Case Study of the Week pick rules, fields left for the team
+lib/autoDraft.ts                   Auto-draft of the week's pick (sheet, image, WordPress page, PDF)
+lib/sheetFromImport.ts             Imported data onto a sheet (import panel and auto-draft)
+lib/draftNarrative.ts              AI drafting prompt and model calls (editor and auto-draft)
+lib/wordpress.ts                   WordPress draft pages and Media Library uploads
+lib/featuredImage.ts / lib/pdf.ts  Featured image (Gemini + frame) and server-side PDF (headless Chrome)
+app/print                          Print view of a saved sheet, for the server-side PDF
+wordpress/                         mu-plugin for the CMS: Yoast SEO fields over REST
 lib/recentClients.ts               Shared recent imports and saved sheets
 lib/templateSchema.ts              Word template fields (drives the .docx and its reader)
 lib/templateParse.ts               Reads a filled template word for word (no AI)
@@ -220,6 +268,9 @@ Never commit real values; `.env.example` lists them all.
 | `CRON_SECRET` | Weekly job and keep-alive (any long random string) |
 | `MAINSITE_URL`, `MAIN_CLIENT_USERNAME`, `MAIN_CLIENT_PASSWORD` | Send to CMS (WordPress Application Password) |
 | `WP_REVAMP_TEMPLATE`, `WP_CASE_STUDY_PARENT_ID` | Optional CMS overrides (template file, parent page id) |
+| `WP_PDF_ACF_FIELD` | Optional: REST name of the General asset field for the PDF (default `cb_asset`) |
+| `FEATURED_IMAGE_MODEL` | Optional: image model for the auto-draft's featured image (default `gemini-3-pro-image`) |
+| `CHROME_PATH` | Local only: Chrome for the server-side PDF if it isn't found (Vercel uses `@sparticuz/chromium`) |
 | `NEXT_PUBLIC_BRANDICONS_KEY` | Logos. Public by design: each key works only on its registered domain (one for production, one for `localhost`) |
 
 ## Setup

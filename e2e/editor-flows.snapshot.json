@@ -802,7 +802,7 @@
     ],
     "banners": [
       "Verifying truth data… 2 sentences in the text have numbers that aren't in the CallboxOne data, the source of truth. The AI is still writing the empty fields; their numbers are checked against the CallboxOne data as they arrive.\nRemove all\nKeep all\nDek: “Callbox delivered 1,622 emails in the first quarter.” (not in CallboxOne: 1,622)\nRemove\nKeep\nSituation text: “Gamma runs a 40-person IT team.” (not in CallboxOne: 40)\nRemove\nKeep",
-      "Drafting 12 empty fields with AI from the data… (usually 1 to 2 minutes)"
+      "Drafting 15 empty fields with AI from the data… (usually 1 to 2 minutes)"
     ],
     "dialog": null,
     "importPanel": true,
@@ -965,7 +965,7 @@
     "client": "",
     "calls": [],
     "spotlight": {
-      "text": "CASE STUDY OF THE WEEK\nWeek of Nov 16, 2026\nStar Freight\nSTARF25031\n21\nappointments in 30 days\nLinkedIn-led · 8 months running · The most active of this week's 5 that hasn't been featured or drafted yet. Several HubSpot matches: none linked.\nStart this case study",
+      "text": "CASE STUDY OF THE WEEK\nWeek of Nov 16, 2026\nStar Freight\nSTARF25031\n21\nappointments in 30 days\nLinkedIn-led · 8 months running · The most active of this week's 5 that hasn't been featured or drafted yet. Several HubSpot matches: none linked.\nStart this case study\nNot auto-drafted yet. New weeks are drafted on Monday at 8:00 AM PH, right after the pick.\nDraft it now",
       "starInGrid": false,
       "gridCards": 1,
       "gridTitle": true
@@ -973,6 +973,55 @@
   },
   {
     "step": "I4. back on the start screen",
+    "stage": "start",
+    "title": "Callbox Case Study Generator",
+    "toolbar": null,
+    "banners": [],
+    "dialog": null,
+    "importPanel": true,
+    "headline": null,
+    "dek": null,
+    "client": null,
+    "calls": []
+  },
+  {
+    "step": "I5. Draft it now: the card shows the WordPress draft",
+    "stage": "editor",
+    "title": "Callbox Case Study Generator",
+    "toolbar": [
+      "← Start over",
+      "Copy text",
+      "Hide import",
+      "Send to CMS as draft",
+      "Download PDF"
+    ],
+    "banners": [],
+    "dialog": null,
+    "importPanel": true,
+    "headline": "",
+    "dek": "",
+    "client": "",
+    "calls": [
+      {
+        "method": "POST",
+        "path": "/api/featured/draft",
+        "action": "start"
+      }
+    ],
+    "drafted": {
+      "text": "CASE STUDY OF THE WEEK\nWeek of Nov 16, 2026\nStar Freight\nSTARF25031\n21\nappointments in 30 days\nLinkedIn-led · 8 months running · The most active of this week's 5 that hasn't been featured or drafted yet. Several HubSpot matches: none linked.\nReview the draft\nAuto-drafted\nWordPress draft #321\nFeatured image\nPDF\nLeft empty for the team (no data backs them): Headquarters, Client quote.\nAI drafted 24 fields with gemini-3.1-pro-preview.",
+      "links": [
+        "WordPress draft #321 -> https://cms.example/wp-admin/post.php?post=321&action=edit",
+        "Featured image -> https://cms.example/wp-content/uploads/CS_Star-featured.webp",
+        "PDF -> https://cms.example/wp-content/uploads/CS_Star.pdf"
+      ],
+      "button": [
+        "Review the draft"
+      ]
+    }
+  },
+  {
+    "step": "I6. back on the start screen",
     "stage": "start",
     "title": "Callbox Case Study Generator",
     "toolbar": null,
@@ -1338,5 +1387,49 @@
     "dek": null,
     "client": null,
     "calls": []
+  },
+  {
+    "step": "L1. the editor shows the SEO panel",
+    "stage": "editor",
+    "title": "Callbox Case Study Generator",
+    "toolbar": [
+      "← Start over",
+      "Copy text",
+      "Hide import",
+      "Send to CMS as draft",
+      "Download PDF"
+    ],
+    "banners": [],
+    "dialog": null,
+    "importPanel": true,
+    "headline": "",
+    "dek": "",
+    "client": "",
+    "calls": [],
+    "seo": {
+      "shown": true,
+      "inPdf": false,
+      "noPrint": true,
+      "fields": 3
+    }
+  },
+  {
+    "step": "L2. the print view renders a saved sheet",
+    "stage": "other",
+    "title": "Callbox Case Study Generator",
+    "toolbar": null,
+    "banners": [],
+    "dialog": null,
+    "importPanel": false,
+    "headline": "Acme Saved Headline",
+    "dek": "",
+    "client": "Acme Corp",
+    "calls": [],
+    "printView": {
+      "ready": "1",
+      "sheet": true,
+      "headline": true,
+      "error": null
+    }
   }
 ]
