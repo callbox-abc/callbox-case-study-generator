@@ -25,21 +25,26 @@ function localChrome(): string {
 
 const PX_PER_IN = 96;
 
+// Headless Chrome: @sparticuz/chromium on Vercel, the local install elsewhere. Shared with the
+// featured image (lib/featuredImage.ts), which is also rendered by Chrome.
+export async function launchChrome(viewport = { width: 1200, height: 900 }) {
+  const puppeteer = (await import("puppeteer-core")).default;
+  const chromium = process.env.VERCEL ? (await import("@sparticuz/chromium")).default : null;
+  return puppeteer.launch({
+    executablePath: chromium ? await chromium.executablePath() : localChrome(),
+    args: chromium ? chromium.args : ["--no-first-run", "--no-default-browser-check"],
+    headless: true,
+    defaultViewport: viewport,
+  });
+}
+
 // `origin`: where this app is served (the print page is behind the same login).
 export async function renderSheetPdf(origin: string, key: string): Promise<Buffer> {
   const user = process.env.DRAFT_USER;
   const pass = process.env.DRAFT_PS;
   if (!user || !pass) throw new Error("DRAFT_USER and DRAFT_PS are needed to open the print page.");
 
-  const puppeteer = (await import("puppeteer-core")).default;
-  const onVercel = Boolean(process.env.VERCEL);
-  const chromium = onVercel ? (await import("@sparticuz/chromium")).default : null;
-  const browser = await puppeteer.launch({
-    executablePath: chromium ? await chromium.executablePath() : localChrome(),
-    args: chromium ? chromium.args : ["--no-first-run", "--no-default-browser-check"],
-    headless: true,
-    defaultViewport: { width: 1200, height: 900 },
-  });
+  const browser = await launchChrome();
   try {
     const page = await browser.newPage();
     await page.authenticate({ username: user, password: pass });

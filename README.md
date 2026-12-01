@@ -136,20 +136,21 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
    panel), the AI drafts every empty field including the SEO fields (`lib/draftNarrative.ts`, same
    guardrails as the editor), sentences with numbers CallboxOne doesn't back are removed
    (`lib/truthCheck.ts`), and the sheet is saved as the client's **unreviewed** sheet.
-2. **image**: 1600x900 WebP, uploaded to the **Media Library** (`lib/featuredImage.tsx`). Left, drawn
-   by the app in Archivo and IBM Plex Mono: the Callbox logo, a CASE STUDY label, a **short version of
-   the case study title** in at most three lines (largest size that fits, measured with the font), the
-   industry, and the market and program length. The short title is written by Gemini Flash from the
-   headline and must pass `titleIssue`: at most 10 words, never the client's name, no number the
-   headline doesn't have, and the headline's verb kept. If it fails, the full headline is tried; if
-   that doesn't fit in three lines either, the hero number and its label are shown. Right: a Gemini
-   **flat 2D vector illustration** (`FEATURED_IMAGE_MODEL`, default `gemini-3-pro-image`) on one
-   uniform background, with no text, icons or logos; channels and the client are never named in its
-   prompt (naming LinkedIn drew its logo). For a consistent look, every request also sends the fixed
-   style reference `public/featured-style-reference.png` with the same `STYLE_RULES`: each week's
-   picture is new, in the same style. To change the house style, replace that image. Image files get a
-   unique name per upload (`-featured-<code>.webp`): WordPress reuses a deleted file's name, and the
-   CMS cache kept serving the deleted image at that URL.
+2. **image**: 1600x900 WebP in the look of the `callbox-featured-image` skill (its logo and fonts are
+   in `assets/featured-image/`), built as HTML and rendered by the same headless Chrome as the PDF
+   (`lib/featuredImage.ts`), uploaded to the **Media Library**.
+   - Left: logo top-left, then a vertically centred CASE STUDY label and a **short version of the case
+     study title** (Archivo 800, wdth 86) with its outcome phrase in yellow, at most three lines (the
+     browser shrinks the type from 90px until it fits the column). The short title is written by Gemini
+     Flash and must pass `titleIssue`: at most 10 words, never the client's name, no number the headline
+     doesn't have, the headline's verb and client-type noun kept. Otherwise the full headline is used.
+   - Right: the skill's results ("dashboard") layout from the campaign's own numbers: a glass chart card
+     with one bar per quarter (up to 6; the peak full quarter in gold, the running quarter dashed and
+     marked "so far"), a trend line, a gold badge with the appointment total, and an outline badge with
+     the top channel's share (or the market and length with one channel). No AI art: every number is
+     from CallboxOne, and every week looks like the same set.
+   - Image files get a unique name per upload (`-featured-<code>.webp`): WordPress reuses a deleted
+     file's name, and the CMS cache kept serving the deleted image at that URL.
 3. **cms**: the WordPress draft page with its ACF fields, Yoast SEO fields and featured image
    (`lib/wordpress.ts`). Never published.
 4. **pdf**: headless Chrome prints `/print?key=...` (the same sheet and print CSS as Download PDF,
@@ -294,7 +295,6 @@ Never commit real values; `.env.example` lists them all.
 | `MAINSITE_URL`, `MAIN_CLIENT_USERNAME`, `MAIN_CLIENT_PASSWORD` | Send to CMS (WordPress Application Password) |
 | `WP_REVAMP_TEMPLATE`, `WP_CASE_STUDY_PARENT_ID` | Optional CMS overrides (template file, parent page id) |
 | `WP_PDF_ACF_FIELD` | Optional: REST name of the General asset field for the PDF (default `cb_asset`) |
-| `FEATURED_IMAGE_MODEL` | Optional: image model for the auto-draft's featured image (default `gemini-3-pro-image`) |
 | `CHROME_PATH` | Local only: Chrome for the server-side PDF if it isn't found (Vercel uses `@sparticuz/chromium`) |
 | `NEXT_PUBLIC_BRANDICONS_KEY` | Logos. Public by design: each key works only on its registered domain (one for production, one for `localhost`) |
 
