@@ -802,7 +802,7 @@
     ],
     "banners": [
       "Verifying truth data… 2 sentences in the text have numbers that aren't in the CallboxOne data, the source of truth. The AI is still writing the empty fields; their numbers are checked against the CallboxOne data as they arrive.\nRemove all\nKeep all\nDek: “Callbox delivered 1,622 emails in the first quarter.” (not in CallboxOne: 1,622)\nRemove\nKeep\nSituation text: “Gamma runs a 40-person IT team.” (not in CallboxOne: 40)\nRemove\nKeep",
-      "Drafting 15 empty fields with AI from the data… (usually 1 to 2 minutes)"
+      "Drafting 16 empty fields with AI from the data… (usually 1 to 2 minutes)"
     ],
     "dialog": null,
     "importPanel": true,
@@ -1437,7 +1437,7 @@
       "shown": true,
       "inPdf": false,
       "noPrint": true,
-      "fields": 3
+      "fields": 4
     }
   },
   {

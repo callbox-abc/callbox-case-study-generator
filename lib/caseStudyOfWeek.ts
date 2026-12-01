@@ -61,6 +61,7 @@ const FIELD_LABELS: Record<string, string> = {
   "seo.title": "SEO title",
   "seo.metaDescription": "Meta description",
   "seo.focusKeyword": "Focus keyword",
+  "seo.slug": "URL slug",
 };
 const CLIENT_FACTS = ["Industry", "Headquarters", "Company size", "Client since"];
 

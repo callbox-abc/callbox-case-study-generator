@@ -1,11 +1,11 @@
 "use client";
 
-// SEO fields of the WordPress page (Yoast: SEO title, meta description, focus keyword). Drafted by
+// SEO fields of the WordPress page (Yoast: SEO title, meta description, focus keyword; plus the page URL slug). Drafted by
 // the AI with the rest of the case study (lib/narrative.ts), editable here, sent with Send to CMS.
 // Screen only: never part of the PDF.
 
 import { SEO_META_MAX, SEO_META_MIN, SEO_TITLE_MAX } from "@/lib/narrative";
-import type { RevampCaseStudy } from "@/lib/revamp";
+import { cleanSlug, pageSlug, SLUG_MAX, SLUG_MAX_WORDS, type RevampCaseStudy } from "@/lib/revamp";
 import { MUTED, TEXT } from "@/components/editor/theme";
 
 type Up = (fn: (d: RevampCaseStudy) => void) => void;
@@ -78,6 +78,19 @@ export function SeoPanel({ r, up, pending }: { r: RevampCaseStudy; up: Up; pendi
           placeholder={drafting("focusKeyword") ? "The AI is drafting…" : "e.g. it lead generation"}
           onChange={(e) => up((d) => void (d.seo.focusKeyword = e.target.value))}
         />
+      </div>
+      <div>
+        {label("URL slug", <Count n={cleanSlug(r.seo.slug).length} max={SLUG_MAX} />)}
+        <input
+          style={field}
+          value={r.seo.slug}
+          placeholder={drafting("slug") ? "The AI is drafting…" : `Empty: ${pageSlug(r) || "made from the headline"}`}
+          onChange={(e) => up((d) => void (d.seo.slug = e.target.value))}
+          onBlur={() => up((d) => void (d.seo.slug = cleanSlug(d.seo.slug)))}
+        />
+        <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>
+          Sent as: /{pageSlug(r) || "…"}/ · lowercase, no small words or numbers, at most {SLUG_MAX_WORDS} words
+        </div>
       </div>
     </section>
   );

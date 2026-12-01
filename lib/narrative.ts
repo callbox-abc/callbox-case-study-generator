@@ -9,7 +9,7 @@
 //     The rest of the primary contact section is drafted only once a role is on the sheet.
 //  4. Em dashes are removed (house style).
 
-import { comparablePeriods, type RevampCaseStudy, type TitledItem } from "@/lib/revamp";
+import { cleanSlug, comparablePeriods, type RevampCaseStudy, type TitledItem } from "@/lib/revamp";
 import { COMMON, exportable } from "@/lib/unbranded";
 
 export type NarrativeDraft = {
@@ -29,13 +29,17 @@ export type NarrativeDraft = {
   headingBackups?: Partial<Record<SectionKey, string>>;
   // A second headline under the same rules, used when the main one fails the checks.
   headlineBackup?: string;
-  seo?: { title?: string; metaDescription?: string; focusKeyword?: string };
+  seo?: { title?: string; metaDescription?: string; focusKeyword?: string; slug?: string };
 };
 
 // Yoast SEO limits: longer titles and descriptions are cut off in search results.
 export const SEO_TITLE_MAX = 60;
 export const SEO_META_MIN = 110;
 export const SEO_META_MAX = 160;
+// The headline is the page title and the H1. The prompt asks for at most HEADLINE_TARGET
+// characters; a drafted headline over HEADLINE_MAX is dropped (the backup is tried).
+export const HEADLINE_TARGET = 95;
+export const HEADLINE_MAX = 110;
 
 type SectionKey = "situation" | "channels" | "primaryContact" | "howItRan" | "progression" | "funnel" | "whatChanged" | "whereNext";
 
@@ -53,7 +57,7 @@ export const NARRATIVE_SHAPE = `{
   "headlineBackup": string,
   "headingBackups": {"situation": string, "channels": string, "primaryContact": string, "howItRan": string,
     "progression": string, "funnel": string, "whatChanged": string, "whereNext": string},
-  "seo": {"title": string, "metaDescription": string, "focusKeyword": string}
+  "seo": {"title": string, "metaDescription": string, "focusKeyword": string, "slug": string}
 }`;
 
 // Pre-computed, data-backed insights so the model leads with the sharpest facts instead of
@@ -487,6 +491,7 @@ export function mergeNarrative(r: RevampCaseStudy, draft: NarrativeDraft) {
   const industry = r.facts.find((f) => f.label.trim().toLowerCase() === "industry")?.value ?? "";
   const headlineIssue = (h: string): string => {
     if (namesClient(h, r.clientName, industry)) return "names the client";
+    if (h.length > HEADLINE_MAX) return `longer than ${HEADLINE_MAX} characters`;
     const nums = (h.match(NUM) || []).map(norm);
     const named = r.channels.rows.filter((x) => {
       const name = x.name.replace(/[^A-Za-z0-9]/g, "");
@@ -610,6 +615,11 @@ export function mergeNarrative(r: RevampCaseStudy, draft: NarrativeDraft) {
   const kwOk = kwWords >= 2 && kwWords <= 5 && !namesClient(kw, r.clientName, industry);
   if (kw && !kwOk) noteDrop(dropped, kw, "SEO: focus keyword must be 2 to 5 words and never the client's name");
   set("Focus keyword", next.seo.focusKeyword, kwOk ? kw : "", (v) => (next.seo.focusKeyword = v));
+  // URL slug: cleaned (lowercase, no small words or numbers, at most 6 words and 60 characters).
+  const slug = cleanSlug(g(SEO.slug));
+  const slugOk = slug.split("-").length >= 2 && !namesClient(slug.replace(/-/g, " "), r.clientName, industry);
+  if (slug && !slugOk) noteDrop(dropped, slug, "SEO: URL slug must be 2 to 6 words and never the client's name");
+  set("URL slug", next.seo.slug, slugOk ? slug : "", (v) => (next.seo.slug = v));
 
   return { next, drafted, droppedSentences: dropped.n, droppedDetails: dropped.items ?? [] };
 }
@@ -659,6 +669,7 @@ export function pendingFields(r: RevampCaseStudy): Set<string> {
   want("seo.title", r.seo.title);
   want("seo.metaDescription", r.seo.metaDescription);
   want("seo.focusKeyword", r.seo.focusKeyword);
+  want("seo.slug", r.seo.slug);
   return keys;
 }
 
