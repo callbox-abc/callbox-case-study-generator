@@ -136,8 +136,12 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
    panel), the AI drafts every empty field including the SEO fields (`lib/draftNarrative.ts`, same
    guardrails as the editor), sentences with numbers CallboxOne doesn't back are removed
    (`lib/truthCheck.ts`), and the sheet is saved as the client's **unreviewed** sheet.
-2. **image**: a Gemini illustration (`FEATURED_IMAGE_MODEL`, default `gemini-3-pro-image`; no text, no
-   client name) in the Callbox frame, 1600x900 WebP, uploaded to the **Media Library** (`lib/featuredImage.ts`).
+2. **image**: 1600x900 WebP, uploaded to the **Media Library** (`lib/featuredImage.tsx`). Left: the
+   Callbox logo, a CASE STUDY label, the hero number and its label (the appointments stat first), the
+   industry, and the market and program length, drawn by the app in Archivo and IBM Plex Mono from the
+   sheet's data, verbatim; never the headline (the H1 shows it). Right: a Gemini illustration
+   (`FEATURED_IMAGE_MODEL`, default `gemini-3-pro-image`) of one clean object, with no text, icons or
+   logos; channels and the client are never named in its prompt (naming LinkedIn drew its logo).
 3. **cms**: the WordPress draft page with its ACF fields, Yoast SEO fields and featured image
    (`lib/wordpress.ts`). Never published.
 4. **pdf**: headless Chrome prints `/print?key=...` (the same sheet and print CSS as Download PDF,
@@ -151,6 +155,9 @@ It is then **auto-drafted** (`lib/autoDraft.ts`), one step per function run, sta
 HubSpot role, anything the checks removed) stay empty and are listed on the card under "Left empty for
 the team". A failed image or PDF is noted and the rest still runs; Retry continues from the step that
 failed. "Draft it now" on the card runs the same steps by hand (e.g. for a week picked before this existed).
+"Remake image" on a finished draft makes a new featured image and sets it on the same WordPress draft
+(only the image changes there, so edits made in wp-admin are kept); the old image is deleted from the
+Media Library.
 Media Library files are public at their URL even while the page is a draft (accepted for the Case Study
 of the Week).
 

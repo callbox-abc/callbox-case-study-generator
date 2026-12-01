@@ -116,6 +116,7 @@ const PHASE_LABEL: Record<AutoDraftView["phase"], string> = {
   done: "Done",
 };
 const PHASES: AutoDraftView["phase"][] = ["sheet", "image", "cms", "pdf", "done"];
+type DraftAction = "start" | "retry" | "image";
 const linkStyle: React.CSSProperties = { color: YELLOW, fontWeight: 700 };
 const smallBtn: React.CSSProperties = {
   padding: "7px 12px",
@@ -131,7 +132,7 @@ const smallBtn: React.CSSProperties = {
 
 // The Monday auto-draft of the pick (lib/autoDraft.ts): progress, the WordPress draft with its
 // featured image and PDF, and the fields left for the team.
-function AutoDraftStatus({ d, busy, onRun, startError }: { d: AutoDraftView | null; busy: boolean; onRun: (action: "start" | "retry") => void; startError: string }) {
+function AutoDraftStatus({ d, busy, onRun, startError }: { d: AutoDraftView | null; busy: boolean; onRun: (action: DraftAction) => void; startError: string }) {
   const box: React.CSSProperties = { display: "grid", gap: 6, padding: "10px 12px", borderRadius: 8, background: "rgba(0,0,0,0.25)", fontSize: 12.5 };
   if (!d) {
     return (
@@ -201,6 +202,12 @@ function AutoDraftStatus({ d, busy, onRun, startError }: { d: AutoDraftView | nu
         </div>
       )}
       {d.notes.length > 0 && <div style={muted}>{d.notes.join(" ")}</div>}
+      {startError && <div style={{ color: "#fca5a5" }}>Remake image failed: {startError}</div>}
+      <div style={{ display: "flex" }}>
+        <button style={smallBtn} disabled={busy} onClick={() => onRun("image")} title="A new featured image on the same WordPress draft; the old one is deleted from the Media Library">
+          {busy ? "Making a new image…" : "Remake image"}
+        </button>
+      </div>
     </div>
   );
 }
@@ -223,7 +230,7 @@ function CaseStudyOfTheWeek({
   disabled?: boolean;
   autoDraft: AutoDraftView | null;
   draftBusy: boolean;
-  onRunDraft: (action: "start" | "retry") => void;
+  onRunDraft: (action: DraftAction) => void;
   startError: string;
 }) {
   const drafted = autoDraft?.status === "done";
@@ -326,11 +333,11 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
   // "Draft it now" / "Retry": runs the auto-draft's steps one request at a time (each up to ~5
   // minutes) until it is done, showing each step's state. Closing the panel stops the loop; the
   // draft keeps its progress and Retry or the Monday resume continues it.
-  const runDraft = async (action: "start" | "retry") => {
+  const runDraft = async (action: DraftAction) => {
     setDraftBusy(true);
     setStartError("");
     try {
-      let next: "start" | "retry" | "step" = action;
+      let next: DraftAction | "step" = action;
       for (let i = 0; i < 12; i++) {
         const r = await fetch("/api/featured/draft", {
           method: "POST",
@@ -345,7 +352,10 @@ export function TopClients({ onPick, disabled }: { onPick: (c: TopClient) => voi
       }
     } catch (e: any) {
       setError("");
-      setData((d) => (d ? { ...d, autoDraft: d.autoDraft ? { ...d.autoDraft, status: "failed", error: e?.message || "Auto-draft failed." } : d.autoDraft } : d));
+      // A failed image remake leaves the finished draft as it was; only the message is shown.
+      if (action !== "image") {
+        setData((d) => (d ? { ...d, autoDraft: d.autoDraft ? { ...d.autoDraft, status: "failed", error: e?.message || "Auto-draft failed." } : d.autoDraft } : d));
+      }
       setStartError(e?.message || "unknown error");
     } finally {
       setDraftBusy(false);

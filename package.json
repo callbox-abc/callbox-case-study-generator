@@ -14,6 +14,8 @@
     "template": "node scripts/build-template.mjs"
   },
   "dependencies": {
+    "@fontsource/archivo": "5.3.0",
+    "@fontsource/ibm-plex-mono": "5.3.0",
     "@google/generative-ai": "^0.21.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@sparticuz/chromium": "153.0.0",
