@@ -218,6 +218,25 @@ export async function setFeaturedImage(pageId: number, mediaId: number): Promise
   }
 }
 
+// Whether a page was deleted in wp-admin: true when it's gone or in the Trash, false when it's
+// there, null when WordPress couldn't be asked (not configured, slow, or an error): unknown.
+export async function pageDeleted(id: number, timeoutMs = 4000): Promise<boolean | null> {
+  const wp = wpConfig();
+  if (!wp) return null;
+  try {
+    const res = await fetch(`${wp.base}/wp-json/wp/v2/pages/${id}?context=edit&_fields=id,status`, {
+      headers: { Authorization: wp.auth },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status === 404 || res.status === 410) return true;
+    if (!res.ok) return null;
+    const page = await res.json();
+    return page?.status === "trash";
+  } catch {
+    return null;
+  }
+}
+
 // Whether a Media Library file still exists (someone may have deleted it in wp-admin).
 export async function mediaExists(id: number): Promise<boolean> {
   const wp = requireWp();

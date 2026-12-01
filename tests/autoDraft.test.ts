@@ -7,7 +7,7 @@ import { illustrationPrompt, imageText } from "@/lib/featuredImage";
 import { mergeNarrative, pendingFields } from "@/lib/narrative";
 import { normalizeRevamp, toYoastMeta } from "@/lib/revamp";
 import { sheetFromStored } from "@/lib/sheetFromImport";
-import { deleteMedia, pdfFieldValue, saveDraftPage, setFeaturedImage, uploadMedia } from "@/lib/wordpress";
+import { deleteMedia, pageDeleted, pdfFieldValue, saveDraftPage, setFeaturedImage, uploadMedia } from "@/lib/wordpress";
 import { sheet } from "./fixtures";
 
 const kestrel = () => sheet({ clientName: "Kestrel Dynamics" });
@@ -258,6 +258,17 @@ describe("saveDraftPage", () => {
   it("Remake image on a deleted draft says how to recreate it", async () => {
     mockFetch(() => ({ status: 404, json: {} }));
     await expect(setFeaturedImage(101, 88)).rejects.toThrow(/was deleted/);
+  });
+
+  it("pageDeleted: Trash or gone is deleted, a draft is not, an unreachable CMS is unknown", async () => {
+    mockFetch(() => ({ json: { id: 101, status: "trash" } }));
+    expect(await pageDeleted(101)).toBe(true);
+    mockFetch(() => ({ status: 404, json: {} }));
+    expect(await pageDeleted(101)).toBe(true);
+    mockFetch(() => ({ json: { id: 101, status: "draft" } }));
+    expect(await pageDeleted(101)).toBe(false);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
+    expect(await pageDeleted(101)).toBeNull();
   });
 
   it("never touches a page that is no longer a draft", async () => {

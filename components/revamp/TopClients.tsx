@@ -187,15 +187,18 @@ function AutoDraftStatus({
   // Missing SEO or PDF: say what the run fixes. Otherwise it refreshes the draft (or recreates a
   // draft deleted in wp-admin).
   const missing = !d.pdf || d.leftEmpty.some((f) => /^(SEO title|Meta description|Focus keyword)$/.test(f));
-  const rerunLabel = missing ? "Fill SEO and PDF" : "Run again";
+  // No WordPress draft (deleted in wp-admin): the run creates a new one.
+  const rerunLabel = !d.cmsDraft ? "Create a new draft" : missing ? "Fill SEO and PDF" : "Run again";
   return (
     <div style={box}>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "baseline" }}>
         <b>Auto-drafted</b>
-        {d.cmsDraft && (
+        {d.cmsDraft ? (
           <a href={d.cmsDraft.editLink} target="_blank" rel="noreferrer" style={linkStyle}>
             WordPress draft #{d.cmsDraft.id}
           </a>
+        ) : (
+          <span style={muted}>No WordPress draft</span>
         )}
         {d.image ? (
           <a href={d.image.url} target="_blank" rel="noreferrer" style={linkStyle}>
@@ -228,9 +231,11 @@ function AutoDraftStatus({
         >
           {busy && busyAction === "rerun" ? "Running…" : rerunLabel}
         </button>
-        <button style={smallBtn} disabled={busy} onClick={() => onRun("image")} title="A new featured image on the same WordPress draft; the old one is deleted from the Media Library">
-          {busy && busyAction === "image" ? "Making a new image…" : "Remake image"}
-        </button>
+        {d.cmsDraft && (
+          <button style={smallBtn} disabled={busy} onClick={() => onRun("image")} title="A new featured image on the same WordPress draft; the old one is deleted from the Media Library">
+            {busy && busyAction === "image" ? "Making a new image…" : "Remake image"}
+          </button>
+        )}
       </div>
     </div>
   );

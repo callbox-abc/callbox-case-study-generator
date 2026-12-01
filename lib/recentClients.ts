@@ -266,3 +266,18 @@ export async function attachDraft(key: string, id: number, editLink: string, unb
   else entry.cmsDraft = draft;
   await db().from(TABLE).update({ payload: entry, updated_at: new Date().toISOString() }).eq("key", key);
 }
+
+// Forgets a CMS draft link that was deleted in wp-admin (only if it is still that draft), so the
+// list stops showing it and the next send creates a new draft. updated_at is left alone: the entry
+// keeps its place in the list.
+export async function detachDraft(key: string, id: number) {
+  if (!key.startsWith(PREFIX)) return;
+  await ensureMerged();
+  key = canonicalRecentKey(key);
+  const { data } = await db().from(TABLE).select("payload").eq("key", key).maybeSingle();
+  if (!data) return;
+  const entry = data.payload as RecentClient;
+  if (entry.cmsDraft?.id !== id) return;
+  entry.cmsDraft = null;
+  await db().from(TABLE).update({ payload: entry }).eq("key", key);
+}
